@@ -88,19 +88,61 @@ async function quote({ text, name, handle, avatar }) {
   return c.toBuffer('image/png');
 }
 
-// The studio look, the same for every game: plain dark, white text.
+// The studio look, the same for every game: dark violet, a soft glow, faint gamepad shapes.
 function backdrop(W, H) {
   const c = createCanvas(W, H);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#111216';
+  const back = ctx.createLinearGradient(0, 0, W, H);
+  back.addColorStop(0, '#171a3d');
+  back.addColorStop(1, '#4a31b8');
+  ctx.fillStyle = back;
   ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, W * 0.45);
+  glow.addColorStop(0, 'rgba(98,150,255,.45)');
+  glow.addColorStop(1, 'rgba(98,150,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,.13)';
+  ctx.lineWidth = 9;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const shapes = {
+    ring: () => ctx.arc(0, 0, 1, 0, 7),
+    cross: () => { ctx.moveTo(-1, 0); ctx.lineTo(1, 0); ctx.moveTo(0, -1); ctx.lineTo(0, 1); },
+    gem: () => { ctx.moveTo(0, -1.1); ctx.lineTo(1.1, 0); ctx.lineTo(0, 1.1); ctx.lineTo(-1.1, 0); ctx.closePath(); },
+    box: () => ctx.roundRect(-0.9, -0.9, 1.8, 1.8, 0.35),
+  };
+  for (const [shape, x, y, r, tilt] of [['gem', 0.07, 0.3, 34, 0.2], ['cross', 0.15, 0.78, 26, 0.35], ['ring', 0.93, 0.28, 36, 0], ['box', 0.85, 0.78, 28, 0.3],
+    ['ring', 0.28, 0.14, 14, 0], ['cross', 0.73, 0.13, 15, 0.6], ['box', 0.03, 0.88, 15, 0.5], ['gem', 0.97, 0.7, 14, 0]]) {
+    ctx.save();
+    ctx.translate(W * x, H * y);
+    ctx.rotate(tilt);
+    ctx.scale(r, r);
+    ctx.beginPath();
+    shapes[shape]();
+    ctx.restore();
+    ctx.stroke();
+  }
   return { c, ctx };
 }
 
-function write(ctx, text, x, y, size, color = '#fff') {
+function outlined(ctx, text, x, y, size, color = '#fff') {
   ctx.font = `${size}px ${GAME}`;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = size / 6;
+  ctx.strokeStyle = '#0d0f18';
+  ctx.strokeText(text, x, y);
   ctx.fillStyle = color;
   ctx.fillText(text, x, y);
+}
+
+function frame(ctx, W, H) {
+  ctx.lineJoin = 'miter';
+  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#0d0f18';
+  ctx.strokeRect(6, 6, W - 12, H - 12);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(255,255,255,.5)';
+  ctx.strokeRect(15, 15, W - 30, H - 30);
 }
 
 function banner(title) {
@@ -108,8 +150,9 @@ function banner(title) {
   ctx.textAlign = 'center';
   let size = 110;
   do { size -= 4; ctx.font = `${size}px ${GAME}`; } while (ctx.measureText(title).width > 1000 && size > 30);
-  write(ctx, title, 600, 172, size);
-  write(ctx, STUDIO, 600, 236, 32, '#9a9ca5');
+  outlined(ctx, title, 600, 172, size);
+  outlined(ctx, STUDIO, 600, 252, 38, '#ffd84f');
+  frame(ctx, 1200, 320);
   return c.toBuffer('image/png');
 }
 
@@ -118,16 +161,20 @@ function round(ctx, image, x, y, r) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
   ctx.drawImage(image, x - r, y - r, r * 2, r * 2);
   ctx.restore();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+  ctx.lineWidth = 14; ctx.strokeStyle = '#0d0f18'; ctx.stroke();
+  ctx.lineWidth = 6; ctx.strokeStyle = '#fff'; ctx.stroke();
 }
 
 async function welcome({ name, avatar, line }) {
   const { c, ctx } = backdrop(1000, 420);
   round(ctx, await picture(avatar), 500, 130, 84);
   ctx.textAlign = 'center';
-  write(ctx, 'Welcome!', 500, 288, 64, '#fff');
+  outlined(ctx, 'Welcome!', 500, 288, 64, '#ffd84f');
   ctx.font = `44px ${GAME}`;
-  write(ctx, shorten(ctx, name, 860), 500, 342, 44);
-  write(ctx, line, 500, 384, 26, '#9a9ca5');
+  outlined(ctx, shorten(ctx, name, 860), 500, 342, 44);
+  outlined(ctx, line, 500, 384, 26, '#d8efff');
+  frame(ctx, 1000, 420);
   return c.toBuffer('image/png');
 }
 
@@ -135,15 +182,22 @@ async function rank({ name, avatar, level, place, have, need, rarity, color }) {
   const { c, ctx } = backdrop(1000, 300);
   round(ctx, await picture(avatar), 145, 150, 88);
   ctx.font = `50px ${GAME}`;
-  write(ctx, shorten(ctx, name, 470), 265, 108, 50);
-  write(ctx, rarity, 265, 156, 34, color);
+  outlined(ctx, shorten(ctx, name, 470), 265, 108, 50);
+  outlined(ctx, rarity, 265, 156, 34, color);
   ctx.textAlign = 'right';
-  write(ctx, `Level ${level}`, 945, 108, 50, '#fff');
-  write(ctx, `#${place}`, 945, 156, 34, '#9a9ca5');
-  const bar = (w, paint) => { ctx.beginPath(); ctx.roundRect(265, 190, w, 18, 9); ctx.fillStyle = paint; ctx.fill(); };
-  bar(680, '#2a2c34');
-  if (have > 0) bar(Math.max(18, 680 * (have / need)), '#fff');
-  write(ctx, `${have} / ${need} XP`, 945, 246, 26, '#9a9ca5');
+  outlined(ctx, `Level ${level}`, 945, 108, 50, '#ffd84f');
+  outlined(ctx, `#${place}`, 945, 156, 34);
+  const bar = (w, paint) => { ctx.beginPath(); ctx.roundRect(265, 188, w, 44, 22); ctx.fillStyle = paint; ctx.fill(); };
+  bar(680, '#141a2b');
+  const gold = ctx.createLinearGradient(0, 188, 0, 232);
+  gold.addColorStop(0, '#ffe267');
+  gold.addColorStop(1, '#f0a312');
+  if (have > 0) bar(Math.max(44, 680 * (have / need)), gold);
+  ctx.beginPath(); ctx.roundRect(265, 188, 680, 44, 22);
+  ctx.lineWidth = 6; ctx.strokeStyle = '#0d0f18'; ctx.stroke();
+  ctx.textAlign = 'center';
+  outlined(ctx, `${have} / ${need} XP`, 605, 220, 26);
+  frame(ctx, 1000, 300);
   return c.toBuffer('image/png');
 }
 
