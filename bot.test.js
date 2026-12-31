@@ -550,6 +550,8 @@ test('build: everything once, private stays private, tickets, pings, games', asy
   const dr = guild.roles.cache.get(b.ping_news);
   client.actions.GuildRoleCreate.handle({ guild_id: G, role: role(id(9105), 1, '0', { name: dr.name }) });
   const members = guild.members.fetch;
+  const total = guild.memberCount;
+  guild.memberCount = 99;
   let loads = 0; // like Discord: a second full load right after the first is refused
   guild.members.fetch = async () => {
     if (loads++) throw Object.assign(new Error('Request with opcode 8 was rate limited'), { name: 'GatewayRateLimitError' });
@@ -575,6 +577,7 @@ test('build: everything once, private stays private, tickets, pings, games', asy
   assert.equal(b.news, before.news);
   replies = {};
   guild.members.fetch = members;
+  guild.memberCount = total;
   for (const c of [cat, x1, x2, x3]) guild.channels.cache.delete(c.id);
   guild.roles.cache.delete(id(9105));
 

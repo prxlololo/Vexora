@@ -66,7 +66,7 @@ const emojiOf = (guild, text) => (/^\p{RGI_Emoji}$/v.test(text) ? text : guild.e
 // shortcut: keeps every member in memory, fine up to some ten thousand
 const loaded = new WeakMap();
 async function everyone(guild) {
-  if (Date.now() - (loaded.get(guild) ?? 0) > 10 * 60_000) {
+  if (guild.members.cache.size < guild.memberCount && Date.now() - (loaded.get(guild) ?? 0) > 10 * 60_000) {
     await guild.members.fetch().catch((e) => {
       if (e.name !== 'GatewayRateLimitError') throw e;
       throw new Oops('Discord wants me to wait a moment. Try again in 30 seconds.');

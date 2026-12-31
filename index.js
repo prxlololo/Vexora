@@ -1,3 +1,5 @@
+const fs = require('node:fs');
+const { execFile } = require('node:child_process');
 const {
   Client, GatewayIntentBits: I, Partials, Events, OAuth2Scopes, EmbedBuilder, AttachmentBuilder, AuditLogEvent, MessageType, escapeMarkdown,
 } = require('discord.js');
@@ -144,7 +146,17 @@ on(Events.GuildAuditLogEntryCreate, async (entry, guild) => {
   await modLog(guild, 'Timeout', { ...info, details: `**Ends:** <t:${Math.floor(Date.parse(change.new) / 1000)}:R>` });
 });
 
+// Some hosts block install scripts, and then the program for music and GIFs was never downloaded.
+function getFfmpeg() {
+  if (fs.existsSync(require('ffmpeg-static'))) return;
+  console.log('Downloading ffmpeg for music and GIFs…');
+  const { DISCORD_TOKEN, ...env } = process.env; // the download must not see the token
+  execFile(process.execPath, [require.resolve('ffmpeg-static/install.js')], { env, timeout: 5 * 60_000 },
+    (e, out, err) => console.log(e ? `ffmpeg failed, music and GIFs will not work: ${String(err || e.message).slice(0, 300)}` : 'ffmpeg is ready.'));
+}
+
 if (require.main === module) {
+  getFfmpeg();
   if (!process.env.DISCORD_TOKEN) {
     console.error('DISCORD_TOKEN is missing. Add it in the variables of your host.');
     process.exit(1);
