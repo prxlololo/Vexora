@@ -25,7 +25,7 @@ async function restore(guild) {
   state.set(guild.id, { at: 0, message });
 }
 
-// shortcut: up to 5 minutes of XP can be missing after a wipe, lower EVERY if that matters
+// shortcut: up to 5 minutes of message counts can be missing after a wipe, lower EVERY if that matters
 async function backup(guild, now = Date.now()) {
   if (!state.has(guild.id)) await restore(guild);
   const last = state.get(guild.id);

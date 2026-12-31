@@ -9,7 +9,7 @@ fs.mkdirSync(dir, { recursive: true });
 const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 
 const EMPTY = {
-  settings: {}, warnings: {}, locks: {}, xp: {}, afk: {}, tickets: {}, replies: {}, notes: {}, cases: [], lockdown: [], jobs: [], lastJob: 0,
+  settings: {}, warnings: {}, locks: {}, afk: {}, tickets: {}, replies: {}, notes: {}, cases: [], lockdown: [], jobs: [], lastJob: 0,
   giveaways: {}, hides: {}, aliases: {}, autoreact: [], stars: {}, autoreplies: {}, autodelete: {}, forms: {}, applied: {}, msgs: {}, voice: {}, week: { of: 0, msgs: {}, voice: {} },
 };
 function guildData(id) {
@@ -24,7 +24,7 @@ function save() {
   fs.renameSync(`${file}.tmp`, file);
 }
 
-// For things that change all the time (XP): at most one write every 5 seconds, and one more on shutdown.
+// For things that change all the time (message counts): at most one write every 5 seconds, and one more on shutdown.
 let timer;
 function saveSoon() {
   timer ??= setTimeout(() => { timer = null; save(); }, 5000);

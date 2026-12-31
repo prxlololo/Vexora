@@ -178,29 +178,6 @@ async function welcome({ name, avatar, line }) {
   return c.toBuffer('image/png');
 }
 
-async function rank({ name, avatar, level, place, have, need, rarity, color }) {
-  const { c, ctx } = backdrop(1000, 300);
-  round(ctx, await picture(avatar), 145, 150, 88);
-  ctx.font = `50px ${GAME}`;
-  outlined(ctx, shorten(ctx, name, 470), 265, 108, 50);
-  outlined(ctx, rarity, 265, 156, 34, color);
-  ctx.textAlign = 'right';
-  outlined(ctx, `Level ${level}`, 945, 108, 50, '#ffd84f');
-  outlined(ctx, `#${place}`, 945, 156, 34);
-  const bar = (w, paint) => { ctx.beginPath(); ctx.roundRect(265, 188, w, 44, 22); ctx.fillStyle = paint; ctx.fill(); };
-  bar(680, '#141a2b');
-  const gold = ctx.createLinearGradient(0, 188, 0, 232);
-  gold.addColorStop(0, '#ffe267');
-  gold.addColorStop(1, '#f0a312');
-  if (have > 0) bar(Math.max(44, 680 * (have / need)), gold);
-  ctx.beginPath(); ctx.roundRect(265, 188, 680, 44, 22);
-  ctx.lineWidth = 6; ctx.strokeStyle = '#0d0f18'; ctx.stroke();
-  ctx.textAlign = 'center';
-  outlined(ctx, `${have} / ${need} XP`, 605, 220, 26);
-  frame(ctx, 1000, 300);
-  return c.toBuffer('image/png');
-}
-
 // Black text on a white bar above the picture.
 async function caption({ image, text }) {
   const picture = await loadImage(image);
@@ -223,4 +200,4 @@ async function caption({ image, text }) {
   return c.toBuffer('image/png');
 }
 
-module.exports = { caption, quote, banner, welcome, rank };
+module.exports = { caption, quote, banner, welcome };

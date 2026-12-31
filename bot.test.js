@@ -432,25 +432,6 @@ test('$quote on a reply makes a picture, and private channels stay private', asy
   replies = {};
 });
 
-test('XP: once a minute, level up and rank card', async (t) => {
-  const { levelOf } = require('./levels');
-  assert.deepEqual([levelOf(0).level, levelOf(99).level, levelOf(100).level, levelOf(255).level], [0, 0, 1, 2]);
-  const { xp } = store.guildData(G);
-  for (const key of Object.keys(xp)) delete xp[key];
-  const NEWBIE = id(80);
-  guild.members._add(rawMember(NEWBIE));
-  xp[NEWBIE] = 95;
-  const r = await say('hello', NEWBIE);
-  assert.match(r.raw.embeds[0].description, /level 1/);
-  const now = xp[NEWBIE];
-  await say('again', NEWBIE);
-  assert.equal(xp[NEWBIE], now);
-  assert.match((await run('leaderboard')).raw.data.embeds[0].description, new RegExp(NEWBIE));
-  pictures(t);
-  const card = await run('rank', {}, NEWBIE);
-  assert.doesNotMatch(card.answer, /❌/);
-});
-
 test('automod removes invites, bad words and spam, but leaves staff alone', async () => {
   const { settings } = store.guildData(G);
   settings.automod = { invites: true, spam: true, mentions: true };
@@ -517,8 +498,13 @@ test('build: everything once, private stays private, tickets, pings, games', asy
 
   assert.ok(all.some((c) => c.method === 'PATCH' && c.path === `/guilds/${G}/roles`), 'roles sorted (refused here, and still everything was built)');
 
-  // a second build makes nothing new
+  // a second build makes nothing new, and lets Arcane into the levels channel
+  replies = { [`GET /guilds/${G}/members/437808476106784770`]: () => rawMember('437808476106784770', [], true) };
   await press('build', OWNER);
+  for (let k = 0; k < 200 && !calls.some((c) => /✅ Done/.test(c.body?.content)); k += 1) await settle();
+  replies = {};
+  assert.ok(calls.some((c) => c.method === 'PUT' && c.path === `/channels/${b.levels}/permissions/437808476106784770`));
+  guild.members.cache.delete('437808476106784770');
   await settle(); await settle();
   assert.equal(calls.filter((c) => c.path === `/guilds/${G}/channels`).length, 0);
 
@@ -644,12 +630,12 @@ test('music: a song becomes sound for Discord, a trick file does not', async () 
   assert.match((await run('skip')).answer, /Nothing is playing/);
 });
 
-test('XP survives a stop of the bot', () => {
+test('XP survives: message counts are saved when the bot stops', () => {
   const out = execFileSync(process.execPath, ['-e', `
-    const s = require('./store'); s.guildData('9').xp.a = 5; s.saveSoon();
+    const s = require('./store'); s.guildData('9').msgs.a = 5; s.saveSoon();
     process.kill(process.pid, 'SIGTERM'); setTimeout(() => {}, 1000);`], { cwd: __dirname, env: process.env });
   assert.equal(String(out), '');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'data.json')))['9'].xp.a, 5);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'data.json')))['9'].msgs.a, 5);
 });
 
 test('$q and $tr: to English, the other way, limits', async (t) => {
