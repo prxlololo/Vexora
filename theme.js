@@ -1,6 +1,6 @@
 // Names, colours and texts of the server. One look for the whole studio, not tied to a single game.
 const STUDIO = 'Vexora Studios';
-const BLUE = 0x6d7bff;
+const BLUE = 0x2b2d31;
 const GOLD = 0xffd45a;
 
 // Level needed, name, colour. The rarities players know from the games.
