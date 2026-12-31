@@ -558,6 +558,13 @@ test('build: everything once, private stays private, tickets, pings, games', asy
   const ask = await run('cleanup', {}, OWNER);
   assert.match(ask.answer, /these 4 empty/);
   assert.ok(!ask.calls.some((c) => c.method === 'DELETE'));
+  const typed = await say('$cleanup', OWNER);
+  assert.match(typed.answer, /these 4 empty/);
+  assert.equal(typed.raw.components.length, 1);
+  const chat = replies;
+  replies = { ...chat, [`GET /channels/${x1.id}/messages`]: () => { throw Object.assign(new Error('Missing Access'), { code: 50001 }); } };
+  assert.match((await run('cleanup', {}, OWNER)).answer, /these 2 empty[^]*not touch/);
+  replies = chat;
   await press('cleanup', OWNER);
   for (let k = 0; k < 200 && !calls.some((c) => /✅ Removed/.test(c.body?.content)); k += 1) await settle();
   assert.deepEqual(calls.filter((c) => c.method === 'DELETE').map((c) => c.path.split('/').at(-1)).sort(), [cat.id, x1.id, x3.id, id(9105)].sort());
@@ -705,7 +712,8 @@ test('more: members are refused on every new staff command', async () => {
   for (const [name, options] of Object.entries(o)) {
     const r = await run(name, options, LOW);
     assert.match(r.answer, /You need this permission/, name);
-    assert.equal(r.calls.length, 1, name);
+    // apart from an automod notice of an earlier test that deletes itself after some seconds
+    assert.equal(r.calls.filter((c) => !(c.method === 'DELETE' && c.path.endsWith(`/messages/${id(9999)}`))).length, 1, name);
   }
 });
 
@@ -957,7 +965,8 @@ test('more: members are refused on the new staff commands', async () => {
   for (const [name, options] of Object.entries(o)) {
     const r = await run(name, options, LOW);
     assert.match(r.answer, /You need this permission/, name);
-    assert.equal(r.calls.length, 1, name);
+    // apart from an automod notice of an earlier test that deletes itself after some seconds
+    assert.equal(r.calls.filter((c) => !(c.method === 'DELETE' && c.path.endsWith(`/messages/${id(9999)}`))).length, 1, name);
   }
 });
 

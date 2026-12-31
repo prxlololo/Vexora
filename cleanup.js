@@ -43,7 +43,7 @@ async function plan(guild) {
   for (const x of all.filter((c) => c.type !== ChannelType.GuildCategory)) {
     let empty;
     if (x.type === undefined) empty = x.editable && !x.members.size;
-    else empty = !(x.isVoiceBased() && x.members.size) && !x.threads?.cache.size && (await x.messages.fetch({ limit: 100 })).every((m) => mine(m, guild.client.user.id));
+    else empty = !(x.isVoiceBased() && x.members.size) && !x.threads?.cache.size && (await x.messages.fetch({ limit: 100 }).then((all) => all.every((m) => mine(m, guild.client.user.id)), () => false)); // one I can't read stays
     (empty ? remove : stay).push(x);
   }
   const gone = new Set(remove.map((x) => x.id));
