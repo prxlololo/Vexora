@@ -71,10 +71,10 @@ async function start(i, command) {
   await command.run(i);
 }
 
-function sayWhy(e) {
+function sayWhy(e, admin) {
   if (e instanceof Oops) return `❌ ${e.message}`;
   console.error(e);
-  return e.code === 50013 ? '❌ Discord said no: my permissions or my role are too low.' : '❌ Something went wrong. Please try again.';
+  return e.code === 50013 ? '❌ Discord said no: my permissions or my role are too low.' : `❌ Something went wrong. Please try again.${admin ? `\nFor the admin: ${String(e.message).slice(0, 200)}` : ''}`;
 }
 
 async function handle(i) {
@@ -93,7 +93,7 @@ async function handle(i) {
     }
     await start(i, command);
   } catch (e) {
-    const content = sayWhy(e);
+    const content = sayWhy(e, i.memberPermissions.has(P.Administrator));
     if (!i.isRepliable()) return;
     const send = i.deferred ? i.editReply({ content }) : i[i.replied ? 'followUp' : 'reply']({ content, flags: MessageFlags.Ephemeral });
     await send.catch((err) => console.error(err));
@@ -200,7 +200,7 @@ async function onText(message) {
     if (command.quiet) throw new Oops(`Use \`/${command.data.name}\` for this, so only you can see it.`);
     await start(likeSlash(message, await parse(command, text ?? '', message)), command);
   } catch (e) {
-    await message.reply({ content: sayWhy(e), allowedMentions: { parse: [], repliedUser: false } }).catch((err) => console.error(err.message));
+    await message.reply({ content: sayWhy(e, message.member?.permissions.has(P.Administrator)), allowedMentions: { parse: [], repliedUser: false } }).catch((err) => console.error(err.message));
   }
   return true;
 }

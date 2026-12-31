@@ -1,6 +1,6 @@
 const { EmbedBuilder, MessageFlags, PermissionFlagsBits: P } = require('discord.js');
 const store = require('./store');
-const { Oops, names, cmd, channelOption } = require('./lib');
+const { Oops, names, cmd, everyone, channelOption } = require('./lib');
 const { STUDIO, BLUE } = require('./theme');
 
 const hush = { flags: MessageFlags.Ephemeral };
@@ -8,12 +8,6 @@ const time = (ms, style = 'D') => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const card = (title, lines) => new EmbedBuilder().setTitle(title).setColor(BLUE).setDescription(lines.filter(Boolean).join('\n'));
 const role = (o) => o.setName('role').setDescription('Which role').setRequired(true);
 const someone = (o) => o.setName('user').setDescription('Who (you if left empty)');
-
-// shortcut: loads the whole member list, fine up to some ten thousand members
-async function everyone(guild) {
-  if (guild.members.cache.size < guild.memberCount) await guild.members.fetch();
-  return guild.members.cache;
-}
 
 const commands = [
   {

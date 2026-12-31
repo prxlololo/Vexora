@@ -3,7 +3,7 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags,
 const store = require('./store');
 const { FILE, state } = require('./backup');
 const { modLog, who, cut } = require('./log');
-const { Oops, cmd } = require('./lib');
+const { Oops, everyone, cmd } = require('./lib');
 const { ROLES, CHANNELS } = require('./theme');
 const { same, isHidden, freshPost, needAll, alone, POSTS } = require('./build');
 
@@ -37,7 +37,7 @@ const mine = (m, me) => m.author.id === me && (m.embeds[0]?.image?.url.includes(
 
 async function plan(guild) {
   const swap = doubles(guild);
-  if (swap.size) await guild.members.fetch();
+  if (swap.size) await everyone(guild);
   const [remove, stay] = [[], []];
   const all = [...swap.keys()].map((id) => guild.channels.cache.get(id) ?? guild.roles.cache.get(id));
   for (const x of all.filter((c) => c.type !== ChannelType.GuildCategory)) {

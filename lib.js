@@ -62,6 +62,20 @@ async function changeRole(i, give) {
 
 const emojiOf = (guild, text) => (/^\p{RGI_Emoji}$/v.test(text) ? text : guild.emojis.cache.get(text.match(/^<a?:\w+:(\d+)>$/)?.[1])?.toString());
 
+// Discord only gives the whole member list about every 30 seconds. Once loaded, it stays up to date by itself.
+// shortcut: keeps every member in memory, fine up to some ten thousand
+const loaded = new WeakMap();
+async function everyone(guild) {
+  if (Date.now() - (loaded.get(guild) ?? 0) > 10 * 60_000) {
+    await guild.members.fetch().catch((e) => {
+      if (e.name !== 'GatewayRateLimitError') throw e;
+      throw new Oops('Discord wants me to wait a moment. Try again in 30 seconds.');
+    });
+    loaded.set(guild, Date.now());
+  }
+  return guild.members.cache;
+}
+
 const why = (i) => i.options.getString('reason') ?? '';
 const audit = (i, reason = why(i)) => cut(`${reason || 'No reason given'} | by ${i.user.username}`, 500);
 const because = (reason) => (reason ? `\nReason: ${reason}` : '');
@@ -89,5 +103,5 @@ const INVITE = [
 ];
 
 module.exports = {
-  Oops, TEXT, POST, RISKY, INVITE, hidden, silent, names, needPerms, needRank, needRole, changeRole, emojiOf, memberOption, why, audit, because, cmd, user, reason, channelOption, choices,
+  Oops, TEXT, POST, RISKY, INVITE, hidden, silent, names, needPerms, needRank, needRole, changeRole, emojiOf, everyone, memberOption, why, audit, because, cmd, user, reason, channelOption, choices,
 };
