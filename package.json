@@ -1,0 +1,22 @@
+{
+  "name": "vexora-bot",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "node --max-old-space-size=96 --max-semi-space-size=2 index.js",
+    "test": "node --test --test-force-exit"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@discordjs/voice": "^0.19.2",
+    "@fontsource/fredoka-one": "^6.0.1",
+    "@fontsource/noto-color-emoji": "^6.0.1",
+    "@fontsource/nunito": "^6.0.2",
+    "@napi-rs/canvas": "^1.2.1",
+    "discord.js": "^14.29.0",
+    "ffmpeg-static": "^5.3.0"
+  }
+}
