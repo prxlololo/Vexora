@@ -523,6 +523,15 @@ test('build: everything once, private stays private, tickets, pings, games', asy
   const { rolesMessage: r1, ...found } = settings.built;
   const { rolesMessage: r2, ...was } = before;
   assert.deepEqual(found, was);
+  // the same on a start without /build, and settings leave a deleted channel
+  const { recover } = require('./build');
+  settings.built = undefined;
+  settings.welcome = undefined;
+  recover(guild);
+  assert.deepEqual([settings.built.rules, settings.welcome], [before.rules, before.welcome]);
+  settings.welcome = id(12345);
+  recover(guild);
+  assert.equal(settings.welcome, before.welcome);
   Object.assign(b, before);
   settings.built = b;
 
@@ -1123,4 +1132,24 @@ test('more: message logs have their own channel after a build', async () => {
   delete settings.logs; // logs turned off
   assert.deepEqual(await where(), []);
   Object.assign(settings, keep);
+});
+
+test('more: testwelcome says what is wrong, or posts', async (t) => {
+  pictures(t);
+  const { settings } = data();
+  const keep = settings.welcome;
+  delete settings.welcome;
+  assert.match((await run('testwelcome', {}, LOW)).answer, /You need this permission/);
+  assert.match((await run('testwelcome', {}, OWNER)).answer, /Welcome is off/);
+  settings.welcome = id(12345);
+  assert.match((await run('testwelcome', {}, PEER)).answer, /deleted/);
+  settings.welcome = NEWS;
+  calls.length = 0;
+  await run('testwelcome', {}, MOD);
+  const sent = () => calls.find((c) => c.method === 'POST' && c.path === `/channels/${NEWS}/messages`);
+  for (let k = 0; k < 200 && !sent(); k += 1) await settle();
+  const post = sent();
+  assert.ok(post, JSON.stringify(calls.map((c) => c.body?.content ?? c.path)));
+  assert.match(post.body.embeds[0].title, /Welcome to/);
+  settings.welcome = keep;
 });

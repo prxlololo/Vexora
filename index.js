@@ -1,14 +1,14 @@
 const fs = require('node:fs');
 const { execFile } = require('node:child_process');
 const {
-  Client, GatewayIntentBits: I, Partials, Events, OAuth2Scopes, EmbedBuilder, AttachmentBuilder, AuditLogEvent, MessageType, escapeMarkdown,
+  Client, GatewayIntentBits: I, Partials, Events, OAuth2Scopes, EmbedBuilder, AuditLogEvent, MessageType, escapeMarkdown,
 } = require('discord.js');
 const store = require('./store');
-const art = require('./art');
 const automod = require('./automod');
 const extra = require('./extra');
 const boards = require('./boards');
-const { onRole } = require('./build');
+const { onRole, recover } = require('./build');
+const welcome = require('./welcome');
 const auto = require('./auto');
 const jobs = require('./jobs');
 const { restore } = require('./backup');
@@ -29,7 +29,10 @@ const client = new Client({
 const on = (event, fn) => client.on(event, (...args) => Promise.resolve(fn(...args)).catch((e) => console.error(event, e)));
 
 on(Events.ClientReady, async () => {
-  for (const guild of client.guilds.cache.values()) await restore(guild).catch((e) => console.error('Backup:', e.message));
+  for (const guild of client.guilds.cache.values()) {
+    await restore(guild).catch((e) => console.error('Backup:', e.message));
+    recover(guild);
+  }
   await client.application.commands.set(commands.map((c) => c.data));
   // Commands an older bot saved on a server itself would stay in the list and do nothing.
   for (const guild of client.guilds.cache.values()) await guild.commands.set([]).catch((e) => console.error('Old commands:', e.message));
@@ -70,16 +73,8 @@ async function giveRole(member) {
 
 on(Events.GuildMemberAdd, async (member) => {
   const { guild, user } = member;
-  const picture = await art.welcome({
-    name: user.displayName, avatar: user.displayAvatarURL({ extension: 'png', size: 256 }), line: `You are member #${guild.memberCount}`,
-  }).catch((e) => console.error('Welcome picture:', e.message));
-  const { built } = store.guildData(guild.id).settings;
-  const embed = new EmbedBuilder().setColor(BLUE).setTitle(`Welcome to ${guild.name}!`)
-    .setDescription(`Hey <@${user.id}>, good to have you here.${built ? `\nRead <#${built.rules}> and pick your pings in <#${built.roles}>.` : ''}`);
-  const files = picture ? [new AttachmentBuilder(picture, { name: 'welcome.png' })] : [];
-  if (picture) embed.setImage('attachment://welcome.png');
   await Promise.all([
-    sendTo(guild, 'welcome', { content: `<@${user.id}>`, embeds: [embed], files, allowedMentions: { users: [user.id] } }),
+    welcome.card(member).then((message) => sendTo(guild, 'welcome', message)),
     log(guild, 'Joined', `${who(user)}\nAccount made <t:${Math.floor(user.createdTimestamp / 1000)}:R>`, 0x57f287, 'joinlogs'),
   ]);
   // A role given before the rules are accepted would skip Discord's rules screen.

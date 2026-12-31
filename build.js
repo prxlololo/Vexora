@@ -59,10 +59,13 @@ const POSTS = {
 // Roles I hand out myself must never carry staff permissions.
 const harmless = (r) => !r.managed && !r.permissions.any(RISKY);
 
+const oldest = (all) => all.sort((a, b) => a.createdTimestamp - b.createdTimestamp).first(); // the one /cleanup keeps
+const findRole = (guild, key, name) => oldest(guild.roles.cache.filter((r) => r.name === name && !r.managed && (/^(member|level|ping|game)/.test(key) ? harmless(r) : true)));
+
 // If my data got lost, what I built before is still there: find it by name instead of making it twice.
 async function makeRole(guild, built, key, options) {
   if (guild.roles.cache.has(built[key])) return false;
-  const old = guild.roles.cache.find((r) => r.name === options.name && !r.managed && (/^(member|level|ping|game)/.test(key) ? harmless(r) : true));
+  const old = findRole(guild, key, options.name);
   if (old) {
     built[key] = old.id;
     store.save();
@@ -79,8 +82,8 @@ const isHidden = (c) => !c.permissionsFor(c.guild.id).has(P.ViewChannel);
 
 // parent: only for games, their channels all have the same names.
 function findChannel(guild, spec, type, parent) {
-  return guild.channels.cache.find((c) => same(c.name, spec.name) && c.type === type && (!parent || c.parentId === parent)
-    && (!(spec.private || spec.booster) || isHidden(c)))?.id;
+  return oldest(guild.channels.cache.filter((c) => same(c.name, spec.name) && c.type === type && (!parent || c.parentId === parent)
+    && (!(spec.private || spec.booster) || isHidden(c))))?.id;
 }
 
 // Brings my own post in a channel up to date, or posts it again if it is gone.
@@ -163,6 +166,38 @@ async function letArcaneIn(guild, built) {
   return !!arcane;
 }
 
+function defaults(settings) {
+  const { built } = settings;
+  settings.logs ??= built.logs;
+  settings.apps ??= built.apps;
+  settings.starboard ??= built.starboard;
+  settings.welcome ??= built.welcome;
+  settings.leave ??= built.welcome;
+  settings.role ??= built.member;
+  settings.automod ??= { invites: true, spam: true, mentions: true };
+}
+
+// On every start: finds what I built by name if my data got lost, and moves settings off channels that were deleted by hand.
+function recover(guild) {
+  const { settings } = store.guildData(guild.id);
+  const old = settings.built;
+  const built = { games: [], ...old };
+  const lost = (key) => !guild.channels.cache.has(built[key]) && !guild.roles.cache.has(built[key]);
+  for (const r of ROLES) if (lost(r.key)) built[r.key] = findRole(guild, r.key, r.name)?.id;
+  for (const c of CHANNELS) {
+    if (lost(c.key)) built[c.key] = findChannel(guild, c, ChannelType.GuildCategory);
+    for (const x of c.channels) if (lost(x.key)) built[x.key] = findChannel(guild, x, x.voice ? ChannelType.GuildVoice : ChannelType.GuildText);
+  }
+  if (!old && !(built.rules && built.roles && built.staff)) return; // never built here
+  settings.built = built;
+  if (!old) defaults(settings);
+  for (const [key, from] of Object.entries({ welcome: 'welcome', leave: 'welcome', logs: 'logs', apps: 'apps', starboard: 'starboard' })) {
+    if (settings[key] && !guild.channels.cache.has(settings[key]) && built[from]) settings[key] = built[from];
+  }
+  if (settings.role && !guild.roles.cache.has(settings.role) && built.member) settings.role = built.member;
+  store.save();
+}
+
 const busy = new Set();
 async function alone(guild, work) {
   if (busy.has(guild.id)) throw new Oops('I am already building. Give me a minute.');
@@ -202,13 +237,7 @@ async function go(i) {
       if (!built.games.length) made += await addGame(guild, FIRST_GAME);
     }
     const arcane = await letArcaneIn(guild, built).catch((e) => { console.error('Arcane:', e.message); return false; });
-    settings.logs ??= built.logs;
-    settings.apps ??= built.apps;
-    settings.starboard ??= built.starboard;
-    settings.welcome ??= built.welcome;
-    settings.leave ??= built.welcome;
-    settings.role ??= built.member;
-    settings.automod ??= { invites: true, spam: true, mentions: true };
+    defaults(settings);
     store.save();
     await i.editReply(`✅ Done: ${fresh.length} roles and ${made} channels.\nGive yourself <@&${built.owner}> and your team <@&${built.staff}>. To add a game: \`/addgame\`${arcane ? `\nArcane can post in <#${built.levels}> now.` : ''}${sorted ? '' : '\nI could not sort the roles. Drag them into order in Server Settings > Roles.'}`);
     await modLog(guild, 'Server built', { mod: who(i.user), reason: 'Build', details: `${fresh.length} roles, ${made} channels` });
@@ -278,4 +307,4 @@ const commands = [
   },
 ];
 
-module.exports = { title: 'Server', commands, buttons: { build: go, role: toggle }, onRole, pingPanel, same, isHidden, freshPost, needAll, alone, POSTS };
+module.exports = { title: 'Server', commands, buttons: { build: go, role: toggle }, onRole, recover, pingPanel, same, isHidden, freshPost, needAll, alone, POSTS };

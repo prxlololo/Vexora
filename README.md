@@ -3,6 +3,7 @@
 One bot for the studio's Discord server. Every command works with `/` and with `$`. `/help` lists them all.
 
 - Moderation and logs, automod, snipe, temporary bans and roles, case numbers, staff notes, `/lockdown`, voice mute, deafen and kick
+- `/testwelcome` posts the welcome message for you, to see if it works
 - `/leaderboard` for messages and voice time, all time or this week
 - Giveaways, polls, reminders, starboard, application forms, embed maker
 - Auto-replies, auto-reactions, auto-delete, repeating messages
