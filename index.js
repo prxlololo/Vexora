@@ -9,6 +9,7 @@ const levels = require('./levels');
 const { onRole } = require('./build');
 const auto = require('./auto');
 const jobs = require('./jobs');
+const { restore } = require('./backup');
 const { onStar } = require('./fun');
 const { onVoice } = require('./music');
 const { remember, deleted, edited } = require('./commands');
@@ -26,6 +27,7 @@ const client = new Client({
 const on = (event, fn) => client.on(event, (...args) => Promise.resolve(fn(...args)).catch((e) => console.error(event, e)));
 
 on(Events.ClientReady, async () => {
+  for (const guild of client.guilds.cache.values()) await restore(guild).catch((e) => console.error('Backup:', e.message));
   await client.application.commands.set(commands.map((c) => c.data));
   // Commands an older bot saved on a server itself would stay in the list and do nothing.
   for (const guild of client.guilds.cache.values()) await guild.commands.set([]).catch((e) => console.error('Old commands:', e.message));
@@ -76,7 +78,7 @@ on(Events.GuildMemberAdd, async (member) => {
   if (picture) embed.setImage('attachment://welcome.png');
   await Promise.all([
     sendTo(guild, 'welcome', { content: `<@${user.id}>`, embeds: [embed], files, allowedMentions: { users: [user.id] } }),
-    log(guild, 'Joined', `${who(user)}\nAccount made <t:${Math.floor(user.createdTimestamp / 1000)}:R>`, 0x57f287),
+    log(guild, 'Joined', `${who(user)}\nAccount made <t:${Math.floor(user.createdTimestamp / 1000)}:R>`, 0x57f287, 'joinlogs'),
   ]);
   // A role given before the rules are accepted would skip Discord's rules screen.
   if (!member.pending) await giveRole(member);
@@ -89,7 +91,7 @@ on(Events.GuildMemberUpdate, async (before, after) => {
 
 on(Events.GuildMemberRemove, async ({ guild, user }) => {
   const embed = new EmbedBuilder().setColor(0x99aab5).setDescription(`**${escapeMarkdown(user.username)}** left the server.`).setTimestamp();
-  await Promise.all([sendTo(guild, 'leave', { embeds: [embed] }), log(guild, 'Left', who(user), 0x99aab5)]);
+  await Promise.all([sendTo(guild, 'leave', { embeds: [embed] }), log(guild, 'Left', who(user), 0x99aab5, 'joinlogs')]);
 });
 
 const textOf = (m) => [m.content, ...(m.attachments?.map((a) => `[file: ${a.name}]`) ?? [])].filter(Boolean).join('\n') || '(no text)';
@@ -99,15 +101,15 @@ const snap = (m) => ({
 
 on(Events.MessageDelete, async (m) => {
   if (silent.delete(m.id) || !m.guild || m.author?.bot) return;
-  if (m.partial) return log(m.guild, 'Message deleted', `In <#${m.channelId}>. It was sent before I started, so I don't have the text.`, 0xe67e22);
+  if (m.partial) return log(m.guild, 'Message deleted', `In <#${m.channelId}>. It was sent before I started, so I don't have the text.`, 0xe67e22, 'msglogs');
   if (!hidden.delete(m.id)) remember(deleted, m.channelId, snap(m));
-  await log(m.guild, 'Message deleted', `${who(m.author)} in <#${m.channelId}>\n\n${textOf(m)}`, 0xe67e22);
+  await log(m.guild, 'Message deleted', `${who(m.author)} in <#${m.channelId}>\n\n${textOf(m)}`, 0xe67e22, 'msglogs');
 });
 
 on(Events.MessageBulkDelete, async (messages, channel) => {
   if (messages.filter((m) => silent.delete(m.id)).size) return;
   const lines = messages.filter((m) => !m.partial).map((m) => `**${escapeMarkdown(m.author.username)}:** ${cut(textOf(m), 200)}`).reverse();
-  await log(channel.guild, `${messages.size} messages deleted`, `In <#${channel.id}>\n\n${lines.join('\n')}`, 0xe67e22);
+  await log(channel.guild, `${messages.size} messages deleted`, `In <#${channel.id}>\n\n${lines.join('\n')}`, 0xe67e22, 'msglogs');
 });
 
 on(Events.MessageUpdate, async (before, after) => {
@@ -118,7 +120,7 @@ on(Events.MessageUpdate, async (before, after) => {
   if (!before.partial) remember(edited, after.channelId, snap(before));
   const old = before.partial ? "(sent before I started, so I don't have the text)" : textOf(before);
   await log(after.guild, 'Message edited',
-    `${who(after.author)} in <#${after.channelId}> ([open](${after.url}))\n\n**Before:** ${cut(old, 1800)}\n\n**After:** ${cut(textOf(after), 1800)}`, 0xe67e22);
+    `${who(after.author)} in <#${after.channelId}> ([open](${after.url}))\n\n**Before:** ${cut(old, 1800)}\n\n**After:** ${cut(textOf(after), 1800)}`, 0xe67e22, 'msglogs');
 });
 
 // Role changes, plus bans, kicks and timeouts done by hand or by other bots.

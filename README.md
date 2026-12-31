@@ -35,3 +35,5 @@ One bot for the studio's Discord server. Every command works with `/` and with `
 - Studio name, colours, roles, channels, levels and rules: `theme.js`. Channels and roles already made stay as they are.
 - Data is in one file, `data.json`, on the volume. Run one copy of the bot only.
 - Tests: `npm test`
+
+The bot keeps a copy of its data in the private channel `💾┃backup` and gets it back from there if the host wipes the `data` folder.

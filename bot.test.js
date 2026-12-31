@@ -33,6 +33,7 @@ client.rest.request = async (o) => {
   if ((o.method === 'POST' && /^\/channels\/\d+\/messages$/.test(o.fullRoute)) || o.fullRoute.includes('original')) {
     return { id: id(9999), channel_id: o.fullRoute.split('/')[2].length > 5 && o.fullRoute.startsWith('/channels') ? o.fullRoute.split('/')[2] : CH, author: rawUser(BOT, true), content: '', embeds: [], attachments: [], mentions: [], type: 0, timestamp: new Date().toISOString() };
   }
+  if (o.method === 'GET' && /^\/channels\/\d+\/messages$/.test(o.fullRoute)) return [];
   if (o.method === 'POST' && o.fullRoute.endsWith('/roles')) return role(id(made += 1), 1, JSON.parse(JSON.stringify(o.body.permissions ?? '0')), { name: o.body.name });
   if (o.method === 'POST' && o.fullRoute === `/guilds/${G}/channels`) {
     const list = JSON.parse(JSON.stringify(o.body.permission_overwrites ?? []));
@@ -520,6 +521,24 @@ test('build: everything once, private stays private, tickets, pings, games', asy
   await press('build', OWNER);
   await settle(); await settle();
   assert.equal(calls.filter((c) => c.path === `/guilds/${G}/channels`).length, 0);
+
+  // the data is lost: everything is found again by name, nothing is made twice, my old post is updated
+  const before = structuredClone(b);
+  settings.built = undefined;
+  assert.match((await press(`role:${before.ping_news}`, LOW)).answer, /You got/);
+  assert.match((await press(`role:${before.staff}`, LOW)).answer, /gone/);
+  const old = message(id(9997), '', { author: rawUser(BOT, true), channel_id: before.roles, embeds: [{ type: 'rich', image: { url: 'https://cdn.discordapp.com/x/banner.png' } }] });
+  replies = { [`GET /channels/${before.roles}/messages`]: () => [old], [`PATCH /channels/${before.roles}/messages/`]: () => old };
+  await press('build', OWNER);
+  for (let k = 0; k < 200 && !calls.some((c) => /✅ Done/.test(c.body?.content)); k += 1) await settle();
+  replies = {};
+  assert.equal(calls.filter((c) => c.method === 'POST' && /\/(channels|roles)$/.test(c.path)).length, 0);
+  assert.ok(calls.some((c) => c.method === 'PATCH' && c.path.endsWith(`/messages/${id(9997)}`)));
+  const { rolesMessage: r1, ...found } = settings.built;
+  const { rolesMessage: r2, ...was } = before;
+  assert.deepEqual(found, was);
+  Object.assign(b, before);
+  settings.built = b;
 
   // pings: only roles from the panel
   assert.match((await press(`role:${b.ping_news}`, LOW)).answer, /You got/);
@@ -1029,4 +1048,50 @@ test('more: caption and gif', async (t) => {
   assert.equal((await toGif(clip)).subarray(0, 4).toString(), 'GIF8');
   await assert.rejects(toGif(Buffer.from('#EXTM3U\nfile:///etc/passwd')), /could not make/);
   assert.match((await run('gif', {}, fresh(402))).answer, /Reply to a picture/);
+});
+
+test('more: the backup channel saves the data and gives it back', async (t) => {
+  const { restore, backup, state, FILE } = require('./backup');
+  const room = guild.channels.cache.find((c) => c.name === '💾┃backup') ?? client.channels._add({ ...chan(id(860)), name: '💾┃backup', permission_overwrites: [{ id: G, type: 0, allow: '0', deny: bits(P.ViewChannel) }] }, guild);
+  const mine = data();
+  const keep = structuredClone(mine);
+  mine.settings.built = { games: [] };
+  mine.warnings = { [LOW]: [{ reason: 'spam' }] };
+  const text = JSON.stringify(mine);
+  const where = `/channels/${room.id}/messages`;
+  const copy = message(id(861), '', { author: rawUser(BOT, true), channel_id: room.id, attachments: [{ id: '1', filename: FILE, size: 9, url: 'https://cdn.discordapp.com/b', proxy_url: 'x' }] });
+  t.mock.method(globalThis, 'fetch', async () => new Response(text));
+
+  // cannot read the old copy: nothing is overwritten
+  state.clear();
+  calls.length = 0;
+  replies = { [`GET ${where}`]: () => { throw new Error('Discord is down'); } };
+  await assert.rejects(backup(guild));
+  assert.ok(!calls.some((c) => c.method !== 'GET'));
+
+  replies = { [`GET ${where}`]: () => [copy], [`PATCH ${where}`]: () => copy };
+  mine.settings = {};
+  mine.warnings = {};
+  await restore(guild);
+  assert.equal(data().warnings[LOW][0].reason, 'spam');
+  calls.length = 0;
+  await backup(guild);
+  await backup(guild);
+  assert.equal(calls.filter((c) => c.method === 'PATCH').length, 1);
+  replies = {};
+  Object.assign(mine, keep);
+});
+
+test('more: message logs have their own channel after a build', async () => {
+  const { log } = require('./log');
+  const { settings } = data();
+  const keep = { ...settings };
+  const where = async () => { calls.length = 0; await log(guild, 'x', 'x', 0, 'msglogs'); return calls.map((c) => c.path); };
+  Object.assign(settings, { logs: LOGS, built: undefined });
+  assert.deepEqual(await where(), [`/channels/${LOGS}/messages`]);
+  settings.built = { msglogs: NEWS };
+  assert.deepEqual(await where(), [`/channels/${NEWS}/messages`]);
+  delete settings.logs; // logs turned off
+  assert.deepEqual(await where(), []);
+  Object.assign(settings, keep);
 });

@@ -5,7 +5,7 @@ const store = require('./store');
 const art = require('./art');
 const tickets = require('./tickets');
 const { who, modLog } = require('./log');
-const { Oops, INVITE, emojiOf, cmd, names } = require('./lib');
+const { Oops, RISKY, INVITE, emojiOf, cmd, names } = require('./lib');
 const { STUDIO, BLUE, GOLD, LEVELS, ROLES, CHANNELS, FIRST_GAME, RULES } = require('./theme');
 
 const MOD = [P.KickMembers, P.ModerateMembers, P.ManageMessages, P.MuteMembers, P.DeafenMembers, P.MoveMembers];
@@ -56,25 +56,61 @@ const POSTS = {
     .setDescription('**What you get**\n💎 This lounge, booster media and booster voice\n📈 1.5x XP')),
 };
 
+// Roles I hand out myself must never carry staff permissions.
+const harmless = (r) => !r.managed && !r.permissions.any(RISKY);
+
+// If my data got lost, what I built before is still there: find it by name instead of making it twice.
 async function makeRole(guild, built, key, options) {
   if (guild.roles.cache.has(built[key])) return false;
+  const old = guild.roles.cache.find((r) => r.name === options.name && !r.managed && (/^(member|level|ping|game)/.test(key) ? harmless(r) : true));
+  if (old) {
+    built[key] = old.id;
+    store.save();
+    return false;
+  }
   built[key] = (await guild.roles.create({ permissions: [], ...options, reason: 'Server build' })).id;
   store.save();
   return true;
 }
 
+// parent: only for games, their channels all have the same names.
+function findChannel(guild, spec, type, parent) {
+  return guild.channels.cache.find((c) => c.name === spec.name && c.type === type && (!parent || c.parentId === parent)
+    && (!(spec.private || spec.booster) || !c.permissionsFor(guild.id).has(P.ViewChannel)))?.id;
+}
+
+// Brings my own post in a channel up to date, or posts it again if it is gone.
+async function freshPost(guild, built, key) {
+  const channel = guild.channels.cache.get(built[key]);
+  const payload = await POSTS[key](guild, built);
+  const mine = (await channel.messages.fetch({ limit: 100 })).filter((m) => m.author.id === guild.client.user.id && m.embeds[0]?.image?.url.includes('banner.png')).last();
+  const post = mine ? await mine.edit({ ...payload, attachments: [] }) : await channel.send(payload);
+  if (key === 'roles') { built.rolesMessage = post.id; store.save(); }
+}
+
 async function makeCategory(guild, built, category) {
   let made = 0;
-  if (!guild.channels.cache.has(built[category.key])) {
+  if (!guild.channels.cache.has(built[category.key])) built[category.key] = findChannel(guild, category, ChannelType.GuildCategory);
+  if (!built[category.key]) {
     built[category.key] = (await guild.channels.create({
       name: category.name, type: ChannelType.GuildCategory, permissionOverwrites: overwrites(guild, category, built),
     })).id;
     store.save();
   }
   for (const spec of category.channels) {
-    if (guild.channels.cache.has(built[spec.key])) continue;
+    const type = spec.voice ? ChannelType.GuildVoice : ChannelType.GuildText;
+    if (!guild.channels.cache.has(built[spec.key])) {
+      built[spec.key] = findChannel(guild, spec, type, spec.key.startsWith('game_') && built[category.key]);
+      const found = guild.channels.cache.get(built[spec.key]);
+      if (found && found.parentId !== built[category.key]) await found.setParent(built[category.key], { lockPermissions: false });
+    }
+    if (built[spec.key]) {
+      store.save();
+      if (POSTS[spec.key]) await freshPost(guild, built, spec.key).catch((e) => console.error(`Post in ${spec.name}:`, e.message));
+      continue;
+    }
     const channel = await guild.channels.create({
-      name: spec.name, type: spec.voice ? ChannelType.GuildVoice : ChannelType.GuildText, parent: built[category.key],
+      name: spec.name, type, parent: built[category.key],
       topic: spec.voice ? undefined : spec.topic, permissionOverwrites: overwrites(guild, spec, built),
     });
     built[spec.key] = channel.id;
@@ -146,7 +182,12 @@ async function go(i) {
     let made = 0;
     for (const category of CHANNELS) {
       made += await makeCategory(guild, built, category);
-      if (category.key === 'c_news' && !built.games.length) made += await addGame(guild, FIRST_GAME);
+      if (category.key !== 'c_news') continue;
+      for (const r of guild.roles.cache.values()) {
+        const [, emoji, name] = r.name.match(/^(\S+) (.+) Ping$/) ?? [];
+        if (name && findChannel(guild, { name: `${emoji} ${name.toUpperCase()}` }, ChannelType.GuildCategory)) made += await addGame(guild, { name, emoji });
+      }
+      if (!built.games.length) made += await addGame(guild, FIRST_GAME);
     }
     settings.logs ??= built.logs;
     settings.apps ??= built.apps;
@@ -164,7 +205,9 @@ async function go(i) {
 async function toggle(i, [id]) {
   const { built } = store.guildData(i.guildId).settings;
   const allowed = [...ROLES.filter((r) => r.ping).map((r) => built?.[r.key]), ...(built?.games ?? []).map((g) => g.role)];
-  if (!allowed.includes(id) || !i.guild.roles.cache.has(id)) throw new Oops('That role is gone.');
+  const role = i.guild.roles.cache.get(id);
+  // The buttons are mine, so a ping role I no longer remember is fine too.
+  if (!role || !(allowed.includes(id) || (role.name.endsWith(' Ping') && harmless(role)))) throw new Oops('That role is gone.');
   const has = i.member.roles.cache.has(id);
   await i.member.roles[has ? 'remove' : 'add'](id, 'Picked in the roles channel');
   await i.reply({ content: has ? `Removed <@&${id}>.` : `You got <@&${id}>!`, flags: MessageFlags.Ephemeral });

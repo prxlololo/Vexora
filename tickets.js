@@ -82,8 +82,8 @@ async function close(i) {
     if (got.size < 100) break;
     before = got.lastKey();
   }
-  await modLog(i.guild, 'Ticket closed', { target: `<@${owner}>`, mod: who(i.user), reason: `#${channel.name}` });
-  await sendTo(i.guild, 'logs', { files: [new AttachmentBuilder(Buffer.from(lines.reverse().join('\n')), { name: 'ticket.txt' })] });
+  await modLog(i.guild, 'Ticket closed', { target: `<@${owner}>`, mod: who(i.user), reason: `#${channel.name}`, where: 'ticketlogs' });
+  await sendTo(i.guild, 'ticketlogs', { files: [new AttachmentBuilder(Buffer.from(lines.reverse().join('\n')), { name: 'ticket.txt' })] });
   await channel.delete(`Closed by ${i.user.username}`);
 }
 

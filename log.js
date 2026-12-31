@@ -4,15 +4,19 @@ const { guildData, save } = require('./store');
 const cut = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 const who = (user) => `<@${user.id}> (${escapeMarkdown(user.username ?? 'unknown')}, ${user.id})`;
 
+const SPLIT = ['msglogs', 'joinlogs', 'ticketlogs'];
 async function sendTo(guild, setting, payload) {
-  const channel = guild.channels.cache.get(guildData(guild.id).settings[setting]);
+  const { settings } = guildData(guild.id);
+  // The split logs only exist after /build. Without them, or with logs turned off, the one log channel decides.
+  const own = settings.logs && guild.channels.cache.get(settings.built?.[setting]);
+  const channel = (SPLIT.includes(setting) && own) || guild.channels.cache.get(settings[SPLIT.includes(setting) ? 'logs' : setting]);
   if (!channel) return;
   return channel.send(payload).catch((e) => console.error(`Could not post in the ${setting} channel:`, e.message));
 }
 
-function log(guild, title, text, color = 0x5865f2) {
+function log(guild, title, text, color = 0x5865f2, where = 'logs') {
   const embed = new EmbedBuilder().setTitle(title).setDescription(cut(text, 4000)).setColor(color).setTimestamp();
-  return sendTo(guild, 'logs', { embeds: [embed] });
+  return sendTo(guild, where, { embeds: [embed] });
 }
 
 // These get a case number, the rest of the log does not.
@@ -29,7 +33,7 @@ function caseEmbed({ id, action, target, mod, reason, details, at }) {
 
 async function modLog(guild, action, info) {
   const entry = { action, ...info, at: Date.now() };
-  if (!CASES.has(action)) return sendTo(guild, 'logs', { embeds: [caseEmbed(entry)] });
+  if (!CASES.has(action)) return sendTo(guild, info.where ?? 'logs', { embeds: [caseEmbed(entry)] });
   const { cases } = guildData(guild.id);
   entry.id = (cases.at(-1)?.id ?? 0) + 1;
   entry.user = info.target.match(/\d{17,20}/)[0];

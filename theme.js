@@ -54,9 +54,18 @@ const CHANNELS = [
     { key: 'hangout', name: '🔊 Hangout', voice: true },
   ] },
   { key: 'c_staff', name: '🔒 STAFF', private: true, channels: [
+    { key: 'staffnews', name: '📌┃staff-news', private: true },
     { key: 'staffchat', name: '🔒┃staff-chat', private: true },
+    { key: 'modcmds', name: '🔨┃mod-cmds', private: true },
     { key: 'apps', name: '📝┃applications', private: true },
+    { key: 'staffvoice', name: '🔒 Staff Voice', private: true, voice: true },
+  ] },
+  { key: 'c_logs', name: '📋 LOGS', private: true, channels: [
     { key: 'logs', name: '📋┃mod-logs', private: true },
+    { key: 'msglogs', name: '💬┃message-logs', private: true },
+    { key: 'joinlogs', name: '🚪┃join-logs', private: true },
+    { key: 'ticketlogs', name: '🎫┃ticket-logs', private: true },
+    { key: 'backup', name: '💾┃backup', private: true },
   ] },
 ];
 
