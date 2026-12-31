@@ -32,6 +32,7 @@ const CHANNELS = [
   { key: 'c_news', name: '📢 STUDIO NEWS', channels: [
     { key: 'news', name: '📢┃announcements', read: true },
     { key: 'sneak', name: '👀┃sneak-peeks', read: true },
+    { key: 'codes', name: '🎟️┃codes', read: true },
     { key: 'giveaways', name: '🎁┃giveaways', read: true },
   ] },
   { key: 'c_chat', name: '💬 COMMUNITY', channels: [
