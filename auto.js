@@ -2,7 +2,7 @@ const { EmbedBuilder, MessageFlags, PermissionFlagsBits: P, SnowflakeUtil } = re
 const store = require('./store');
 const jobs = require('./jobs');
 const { cut, who, modLog } = require('./log');
-const { Oops, POST, silent, cmd, channelOption, choices } = require('./lib');
+const { Oops, POST, silent, emojiOf, cmd, channelOption, choices } = require('./lib');
 const { BLUE } = require('./theme');
 
 const HOUR = 3_600_000;
@@ -10,8 +10,10 @@ const words = (text) => ` ${text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(B
 
 const resting = new Set();
 async function onMessage(m) {
-  const { autoreplies } = store.guildData(m.guild.id);
+  const { autoreplies, autoreact } = store.guildData(m.guild.id);
   const said = words(m.content);
+  const fits = autoreact.filter((r) => (r.word ? said.includes(r.word) : r.channel === m.channelId)).slice(0, 3);
+  for (const { emoji } of fits) await m.react(emoji).catch((e) => console.error('Auto-react:', e.message));
   const hit = Object.keys(autoreplies).find((t) => said.includes(t));
   const key = `${m.channelId}:${hit}`;
   if (!hit || resting.has(key)) return;
@@ -74,6 +76,29 @@ const commands = [
       store.save();
       await i.reply(`🗑️ Removed **${word.trim()}**.`);
       await modLog(i.guild, 'Auto-reply removed', { target: word.trim(), mod: who(i.user) });
+    },
+  },
+  {
+    data: cmd('autoreact', 'React to messages by myself, or see where I do', P.ManageGuild)
+      .addStringOption((o) => o.setName('emoji').setDescription('Which emoji (again removes it)').setMaxLength(100))
+      .addStringOption((o) => o.setName('word').setDescription('Only messages with this word (every message in this channel if left empty)').setMaxLength(60)),
+    member: P.ManageGuild, bot: [P.AddReactions, P.ReadMessageHistory],
+    async run(i) {
+      const data = store.guildData(i.guildId);
+      const say = (r) => `${r.emoji} ${r.word ? `on **${r.word.trim()}**` : `in <#${r.channel}>`}`;
+      if (!i.options.getString('emoji')) return i.reply(data.autoreact.map(say).join('\n') || 'Nowhere yet. Try: `$autoreact 🔥`');
+      const emoji = emojiOf(i.guild, i.options.getString('emoji'));
+      if (!emoji) throw new Oops('Use one normal emoji, or one from this server.');
+      const word = i.options.getString('word') ? words(i.options.getString('word')) : null;
+      if (word && !word.trim()) throw new Oops('Use letters or numbers in the word.');
+      const next = { emoji, ...(word ? { word } : { channel: i.channelId }) };
+      const keep = data.autoreact.filter((r) => say(r) !== say(next));
+      const off = keep.length < data.autoreact.length;
+      if (!off && keep.length >= 25) throw new Oops('There are 25 already. Remove one first.');
+      data.autoreact = off ? keep : [...keep, next];
+      store.save();
+      await i.reply(`${off ? '🗑️ I stopped:' : '✅ I will react with'} ${say(next)}`);
+      return modLog(i.guild, 'Auto-react changed', { target: say(next), mod: who(i.user), reason: off ? 'Off' : 'On' });
     },
   },
   {

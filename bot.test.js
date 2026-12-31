@@ -20,7 +20,7 @@ const R = { bot: id(30), mod: id(31), low: id(32), top: id(33), member: id(34) }
 const bits = (...p) => new PermissionsBitField(p).bitfield.toString();
 const rawUser = (u, bot = false) => ({ id: u, username: `u${u.slice(-2)}`, discriminator: '0', avatar: null, bot });
 const rawMember = (u, roles = [], bot) => ({ user: rawUser(u, bot), roles, joined_at: new Date().toISOString(), deaf: false, mute: false, flags: 0 });
-const role = (r, position, permissions = '0', extra = {}) => ({ id: r, name: r, position, permissions, color: 0, hoist: false, managed: false, mentionable: false, flags: 0, ...extra });
+const role = (r, position, permissions = '0', extra = {}) => ({ id: r, name: r, position, permissions, color: 0, colors: { primary_color: 0, secondary_color: null, tertiary_color: null }, hoist: false, managed: false, mentionable: false, flags: 0, ...extra });
 const chan = (c, type = 0) => ({ id: c, guild_id: G, type, name: `c${c.slice(-2)}`, position: 0, permission_overwrites: [] });
 
 const calls = [];
@@ -78,7 +78,8 @@ async function run(name, options = {}, by = MOD) {
   const list = Object.entries(options).map(([key, value]) => {
     const type = typeof value === 'number' ? TYPE.number
       : key === 'user' && name !== 'unban' ? TYPE.user
-        : ['channel', 'logs', 'welcome', 'leave', 'applications'].includes(key) ? TYPE.channel : ['role', 'ping'].includes(key) ? TYPE.role : 3;
+        : ['channel', 'logs', 'welcome', 'leave', 'applications'].includes(key) ? TYPE.channel : ['role', 'ping'].includes(key) ? TYPE.role : key === 'file' ? 11 : 3;
+    if (type === 11) resolved.attachments = { [value]: { id: value, filename: 'a.png', size: 900, url: 'https://cdn.discordapp.com/a.png', proxy_url: 'https://media.discordapp.net/a.png?ex=1', content_type: 'image/png', width: 2000, height: 1000 } };
     if (type === TYPE.user) {
       resolved.users[value] = rawUser(value);
       if (guild.members.cache.has(value)) resolved.members[value] = memberIn(value);
@@ -357,10 +358,14 @@ test('role changes and bans by hand are logged, own bans only once', async () =>
 });
 
 test('help lists every command and fits', async () => {
-  const { raw } = await run('help', {}, LOW);
-  const text = JSON.stringify(raw.data.embeds[0]);
-  for (const c of commands) if (c.data.name !== 'help') assert.ok(text.includes(c.data.name), c.data.name);
-  for (const f of raw.data.embeds[0].fields) assert.ok(f.value.length <= 1024);
+  assert.ok(commands.filter((c) => !c.menu).length <= 100, "Discord's limit");
+  const [embed] = (await run('help', {}, LOW)).raw.data.embeds;
+  for (const c of commands) if (c.data.name !== 'help') assert.ok(embed.description.includes(c.data.name), c.data.name);
+  assert.ok(embed.description.length < 4096, `${embed.description.length}`);
+  const one = (await run('help', { command: 'to' }, LOW)).raw.data.embeds[0];
+  assert.match(one.description, /\$timeout <user> <time> \[reason\][^]*`\$mute`[^]*10 minutes/);
+  assert.match((await run('help', { command: 'nope' }, LOW)).answer, /no command/);
+  for (const c of commands) if (!c.menu) assert.doesNotMatch((await run('help', { command: c.data.name }, LOW)).answer, /❌/, c.data.name);
 });
 
 test('a Discord error gives a friendly answer, not a crash', async () => {
@@ -896,4 +901,132 @@ test('more: on start the new commands are saved and old ones on the server are c
   replies = {};
   const puts = calls.filter((c) => c.method === 'PUT');
   assert.deepEqual(puts.map((c) => [c.path, c.body.length]), [[`/applications/${BOT}/commands`, commands.length], [`/applications/${BOT}/guilds/${G}/commands`, 0]]);
+});
+
+test('more: members are refused on the new staff commands', async () => {
+  const o = {
+    purgebots: {}, purgeimages: {}, purgeuser: { user: PEER }, purgeall: {}, hide: {}, unhide: {}, giverole: { user: PEER, role: R.member }, takerole: { user: PEER, role: R.member },
+    createrole: { name: 'x' }, clearsnipe: {}, say: { text: 'x' }, autoreact: { emoji: '🔥' }, prefix: { sign: '!' }, alias: { name: 'x' },
+  };
+  for (const [name, options] of Object.entries(o)) {
+    const r = await run(name, options, LOW);
+    assert.match(r.answer, /You need this permission/, name);
+    assert.equal(r.calls.length, 1, name);
+  }
+});
+
+test('more: short names, own names, another prefix', async () => {
+  guild.members._add(rawMember(PEER, [R.mod]));
+  assert.match((await say(`$mute <@${LOW}> 10m loud`)).answer, /in timeout/);
+  assert.match((await say(`$b <@${PEER}>`)).answer, /same as yours/);
+  // Discord fails while I look the person up: no ban without the role order check
+  guild.members.cache.delete(PEER);
+  replies = { [`GET /guilds/${G}/members/`]: () => { throw new Error('Discord is down'); } };
+  const r = await say(`$b <@${PEER}>`);
+  assert.match(r.answer, /went wrong/);
+  assert.ok(!did(r, 'PUT', '/bans/'));
+  replies = {};
+  guild.members._add(rawMember(PEER, [R.mod]));
+  assert.match((await say('$alias gag to')).answer, /now runs/);
+  assert.match((await say(`$gag <@${LOW}> 5m`)).answer, /in timeout/);
+  assert.match((await say(`$gag <@${LOW}> 5m`, LOW)).answer, /You need this permission/);
+  assert.match((await say('$alias ban kick')).answer, /taken/);
+  assert.match((await say('$addcommand gag hi')).answer, /already/);
+  await say('$prefix !');
+  assert.equal((await say('$ping')).answer, '');
+  assert.match((await say('!ping')).answer, /Pong/);
+  assert.match((await say('!ban')).answer, /`!ban <user>/);
+  assert.match((await say('!prefix abc')).answer, /Use signs/);
+  await say('!prefix $');
+  assert.match((await say('$alias gag')).answer, /Removed/);
+  assert.equal((await say('$gag')).answer, '');
+});
+
+test('more: purge kinds pick the right messages, purgeall asks first', async () => {
+  const snow = (ms) => String((BigInt(Date.now() - ms) - 1420070400000n) << 22n);
+  const list = [message(snow(1000), 'a'), message(snow(2000), 'b', { author: rawUser(BOT, true) }), message(snow(3000), 'c', { author: rawUser(PEER) }),
+    message(snow(4000), 'd', { attachments: [{ id: '1', filename: 'x.png', size: 1, url: 'x', proxy_url: 'x' }] })];
+  const [a, b, c, d] = list.map((m) => m.id);
+  replies = { [`GET /channels/${CH}/messages`]: () => list };
+  const gone = (r) => r.calls.filter((x) => (x.method === 'DELETE' && x.path.includes(`/channels/${CH}/messages/`)) || x.path.endsWith('bulk-delete')).flatMap((x) => x.body?.messages ?? [x.path.split('/').at(-1)]);
+  assert.deepEqual(gone(await run('purgebots')), [b]);
+  assert.deepEqual(gone(await run('purgeimages')), [d]);
+  assert.deepEqual(gone(await run('purgeuser', { user: PEER })), [c]);
+  const asked = await run('purgeall');
+  assert.deepEqual(gone(asked), []);
+  const button = JSON.parse(JSON.stringify(asked.raw.data.components[0])).components[0].custom_id;
+  assert.match((await press(button, PEER)).answer, /Only the person/);
+  let round = 0;
+  replies = { [`GET /channels/${CH}/messages`]: () => (round++ ? [] : list) };
+  await press(button, MOD);
+  await settle();
+  assert.deepEqual(gone({ calls }), [a, b, c, d]);
+  replies = {};
+});
+
+test('more: hide and unhide go back, and never open a private channel', async () => {
+  let r = await run('hide', { channel: NEWS });
+  assert.equal(JSON.parse(JSON.stringify(did(r, 'PUT', `/channels/${NEWS}/permissions/${G}`).body)).deny, bits(P.ViewChannel));
+  assert.ok(did(r, 'PUT', `/channels/${NEWS}/permissions/${BOT}`));
+  r = await run('unhide', { channel: NEWS });
+  assert.match(r.answer, /can see/);
+  assert.match((await run('unhide', { channel: NEWS })).answer, /did not hide/);
+});
+
+test('more: roles, say, info', async () => {
+  guild.members._add(rawMember(LOW, [R.low]));
+  assert.ok(did(await run('giverole', { user: LOW, role: R.member }), 'PUT', `/members/${LOW}/roles/${R.member}`));
+  assert.match((await run('giverole', { user: LOW, role: R.mod })).answer, /not below yours/);
+  guild.members._add(rawMember(LOW, [R.low]));
+  assert.match((await run('takerole', { user: LOW, role: R.member })).answer, /don't have/);
+  const created = did(await say('$createrole Big Fan color:gold'), 'POST', '/roles').body;
+  assert.deepEqual([created.name, JSON.parse(JSON.stringify(created.permissions))], ['Big Fan', '0']);
+  const r = await say('$say hello @everyone');
+  assert.equal(did(r, 'POST', `/channels/${CH}/messages`).body.content, 'hello @everyone');
+  assert.deepEqual(did(r, 'POST', `/channels/${CH}/messages`).body.allowed_mentions.parse, []);
+  assert.ok(did(r, 'DELETE', `/messages/${r.id}`));
+  guild.memberCount = guild.members.cache.size;
+  assert.match((await run('inrole', { role: R.mod })).raw.data.embeds[0].description, new RegExp(PEER));
+  const ri = await run('roleinfo', { role: R.mod });
+  assert.ok(ri.raw.data.embeds, ri.answer);
+  assert.match(ri.raw.data.embeds[0].description, /Members:\*\* 2/);
+  for (const name of ['ping', 'botinfo', 'membercount', 'channelinfo']) assert.doesNotMatch((await run(name, {}, LOW)).answer, /❌/, name);
+  replies = { 'GET /users/': () => ({ ...rawUser(LOW), banner: 'abc' }) };
+  const b = await run('banner', { user: LOW }, PEER);
+  assert.ok(b.raw.data.embeds, b.answer);
+  assert.match(b.raw.data.embeds[0].image.url, /banners/);
+  replies = { [`GET /channels/${CH}/messages`]: () => [message(id(750), 'first!')] };
+  assert.match((await run('firstmessage', {}, PEER)).raw.data.embeds[0].description, /first!/);
+  replies = {};
+  assert.match((await run('invites', {}, LOW)).answer, /I need this permission.*Manage Guild/);
+});
+
+test('more: auto-react', async () => {
+  assert.match((await say('$ar 🔥 koi')).answer, /I will react/);
+  assert.ok(did(await say('nice KOI!', LOW), 'PUT', '/reactions/'));
+  assert.ok(!did(await say('nice', LOW), 'PUT', '/reactions/'));
+  assert.match((await say('$ar nope')).answer, /normal emoji/);
+  await say('$ar 🔥 koi');
+  assert.deepEqual(data().autoreact, []);
+});
+
+test('more: caption and gif', async (t) => {
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const c = createCanvas(500, 250);
+  c.getContext('2d').fillRect(0, 0, 90, 90);
+  const png = c.toBuffer('image/png');
+  const asked = [];
+  t.mock.method(globalThis, 'fetch', async (url) => { asked.push(String(url)); return new Response(png); });
+  const r = await run('caption', { text: 'when the koi finally bites and you drop the phone', file: '5' }, fresh(401));
+  assert.doesNotMatch(r.answer, /❌/);
+  await settle();
+  assert.match(asked[0], /ex=1&width=1000&height=500/);
+  const out = await loadImage(await require('./art').caption({ image: png, text: 'a long text '.repeat(10) }));
+  assert.ok(out.width === 500 && out.height > 250);
+  const { toGif } = require('./media');
+  assert.equal((await toGif(png)).subarray(0, 4).toString(), 'GIF8');
+  const clip = execFileSync(require('ffmpeg-static'), ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=25:duration=2', '-f', 'webm', '-c:v', 'libvpx', 'pipe:1'], { maxBuffer: 1e8 });
+  assert.equal((await toGif(clip)).subarray(0, 4).toString(), 'GIF8');
+  await assert.rejects(toGif(Buffer.from('#EXTM3U\nfile:///etc/passwd')), /could not make/);
+  assert.match((await run('gif', {}, fresh(402))).answer, /Reply to a picture/);
 });

@@ -56,6 +56,15 @@ async function setLock(i, locked) {
   await modLog(i.guild, locked ? 'Channel locked' : 'Channel unlocked', { target: `${channel}`, mod: who(i.user), reason: why(i) });
 }
 
+async function purge(i, target, test) {
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const recent = await i.channel.messages.fetch({ limit: 100, before: i.message?.id });
+  const pick = recent.filter((m) => !m.pinned && test(m)).first(i.options.getInteger('count') ?? 100);
+  const gone = await i.channel.bulkDelete(pick, true);
+  await i.editReply(`🧹 Deleted ${gone.size} message(s). Pinned messages and ones older than 14 days stay.`);
+  await modLog(i.guild, 'Purge', { target, mod: who(i.user), details: `**Deleted:** ${gone.size} in ${i.channel}` });
+}
+
 const settingsText = (s) => [
   `**Logs:** ${s.logs ? `<#${s.logs}>` : 'off'}`,
   `**Welcome:** ${s.welcome ? `<#${s.welcome}>` : 'off'}`,
@@ -204,14 +213,7 @@ const commands = [
     member: P.ManageMessages, bot: [P.ViewChannel, P.ManageMessages, P.ReadMessageHistory],
     async run(i) {
       const from = i.options.getUser('user');
-      await i.deferReply({ flags: MessageFlags.Ephemeral });
-      const recent = await i.channel.messages.fetch({ limit: 100, before: i.message?.id });
-      const pick = recent.filter((m) => !m.pinned && (!from || m.author.id === from.id)).first(i.options.getInteger('count'));
-      const gone = await i.channel.bulkDelete(pick, true);
-      await i.editReply(`🧹 Deleted ${gone.size} message(s). Pinned messages and ones older than 14 days stay.`);
-      await modLog(i.guild, 'Purge', {
-        target: from ? who(from) : 'Everyone', mod: who(i.user), details: `**Deleted:** ${gone.size} in ${i.channel}`,
-      });
+      await purge(i, from ? who(from) : 'Everyone', (m) => !from || m.author.id === from.id);
     },
   },
   {
@@ -334,4 +336,4 @@ function checkPing(i, channel, role) {
   needPerms(channel, i.member, i.guild.members.me, P.MentionEveryone, P.MentionEveryone);
 }
 
-module.exports = { title: 'Moderation', commands, lockChannel, remember, deleted, edited };
+module.exports = { title: 'Moderation', commands, lockChannel, purge, remember, deleted, edited };

@@ -4,7 +4,7 @@ const {
 const store = require('./store');
 const art = require('./art');
 const { who, modLog } = require('./log');
-const { Oops, cmd, user, memberOption, needRank, needRole, audit } = require('./lib');
+const { Oops, cmd, user, memberOption, needRank, changeRole, audit } = require('./lib');
 const { BLUE } = require('./theme');
 
 const someone = (o) => o.setName('user').setDescription('Who (you if left empty)');
@@ -98,14 +98,7 @@ const commands = [
     data: cmd('role', 'Give someone a role, or take it away', P.ManageRoles).addUserOption(user)
       .addRoleOption((o) => o.setName('role').setDescription('Which role').setRequired(true)),
     member: P.ManageRoles, bot: P.ManageRoles,
-    async run(i) {
-      const target = memberOption(i);
-      const role = i.options.getRole('role');
-      needRole(i, role);
-      const has = target.roles.cache.has(role.id);
-      await target.roles[has ? 'remove' : 'add'](role, audit(i)); // the role change log picks this up
-      await i.reply(has ? `➖ Took ${role} from <@${target.id}>.` : `➕ Gave ${role} to <@${target.id}>.`);
-    },
+    run: (i) => changeRole(i),
   },
   {
     data: cmd('nick', "Change someone's nickname", P.ManageNicknames).addUserOption(user)
@@ -128,11 +121,52 @@ const commands = [
     async run(i) {
       const name = i.options.getString('name').toLowerCase().replace(/^\$/, '');
       if (!/^[a-z][a-z0-9_-]*$/.test(name)) throw new Oops('Use one word: letters, numbers, - and _.');
-      if (require('./handler').byName.has(name)) throw new Oops('I already have a command with that name.');
+      if (require('./handler').byName.has(name) || Object.hasOwn(store.guildData(i.guildId).aliases, name)) throw new Oops('I already have a command with that name.');
       store.guildData(i.guildId).replies[name] = i.options.getString('reply');
       store.save();
       await i.reply(`✅ Try it: \`$${name}\``);
       await modLog(i.guild, 'Custom command saved', { target: `$${name}`, mod: who(i.user), reason: i.options.getString('reply') });
+    },
+  },
+  {
+    data: cmd('prefix', 'Change the sign before commands, or see it', P.ManageGuild)
+      .addStringOption((o) => o.setName('sign').setDescription('1 to 3 signs, like $ or !').setMaxLength(3)),
+    member: P.ManageGuild, bot: [],
+    async run(i) {
+      const { settings } = store.guildData(i.guildId);
+      const sign = i.options.getString('sign');
+      if (!sign) return i.reply(`My sign is \`${settings.prefix ?? '$'}\`. Slash commands always work.`);
+      if (!/^[!-.:-@[-_{-~]+$/.test(sign) || /[<@#`*_]/.test(sign)) throw new Oops('Use signs like $ ! ? . or -');
+      settings.prefix = sign;
+      store.save();
+      await i.reply(`✅ From now on: \`${sign}help\``);
+      return modLog(i.guild, 'Prefix changed', { mod: who(i.user), reason: `\`${sign}\`` });
+    },
+  },
+  {
+    data: cmd('alias', 'Give a command your own short name', P.ManageGuild)
+      .addStringOption((o) => o.setName('name').setDescription('The new name (shows all of them if left empty)').setMaxLength(30))
+      .addStringOption((o) => o.setName('command').setDescription('The command it runs (deletes the name if left empty)').setMaxLength(30)),
+    member: P.ManageGuild, bot: [],
+    async run(i) {
+      const { byName } = require('./handler');
+      const { aliases, replies } = store.guildData(i.guildId);
+      const name = i.options.getString('name')?.toLowerCase();
+      const command = byName.get(i.options.getString('command')?.toLowerCase());
+      if (!name) return i.reply(Object.entries(aliases).map(([a, c]) => `\`${a}\` → \`${c}\``).join('\n').slice(0, 1900) || 'There are none yet. Try: `$alias gag timeout`');
+      if (!i.options.getString('command')) {
+        if (!Object.hasOwn(aliases, name)) throw new Oops('There is no such name.');
+        delete aliases[name];
+      } else {
+        if (!command || command.menu) throw new Oops('I have no command with that name.');
+        if (!/^[a-z][a-z0-9_-]*$/.test(name)) throw new Oops('Use one word: letters, numbers, - and _.');
+        if (byName.has(name) || Object.hasOwn(replies, name)) throw new Oops('That name is taken.');
+        if (Object.keys(aliases).length >= 50) throw new Oops('There are 50 already. Delete one first.');
+        aliases[name] = command.data.name;
+      }
+      store.save();
+      await i.reply(command ? `✅ \`$${name}\` now runs \`$${command.data.name}\`.` : `🗑️ Removed \`$${name}\`.`);
+      return modLog(i.guild, 'Short names changed', { target: name, mod: who(i.user), reason: command?.data.name ?? 'Removed' });
     },
   },
   {
@@ -157,7 +191,7 @@ async function onMessage(m) {
     const note = await m.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
     setTimeout(() => note.delete().catch(() => {}), 10_000).unref();
   };
-  if (afk[m.author.id] && !m.content.toLowerCase().startsWith('$afk')) {
+  if (afk[m.author.id] && !/^\S{1,3}\s?(afk|away)\b/i.test(m.content)) {
     delete afk[m.author.id];
     store.save();
     await say('👋 Welcome back! You are no longer away.');

@@ -219,6 +219,19 @@ const commands = [
     },
   },
   {
+    data: cmd('say', 'Let me say something', P.ManageMessages)
+      .addStringOption((o) => o.setName('text').setDescription('What to say').setMaxLength(1900).setRequired(true)).addChannelOption(channelOption),
+    member: [P.ManageMessages, P.SendMessages], bot: POST,
+    async run(i) {
+      const channel = i.options.getChannel('channel') ?? i.channel;
+      const text = i.options.getString('text');
+      await channel.send(text);
+      if (i.message) await i.message.delete().catch(() => {});
+      else await i.reply({ content: `✅ Said it in ${channel}.`, ...hush });
+      await modLog(i.guild, 'Said by the bot', { target: `${channel}`, mod: who(i.user), reason: text });
+    },
+  },
+  {
     data: cmd('embed', 'Make your own nice looking message', P.ManageMessages).addChannelOption(channelOption),
     member: P.ManageMessages, bot: POST,
     run(i) {

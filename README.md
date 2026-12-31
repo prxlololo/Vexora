@@ -5,7 +5,9 @@ One bot for the studio's Discord server. Every command works with `/` and with `
 - Moderation and logs, automod, snipe, temporary bans and roles, case numbers, staff notes, `/lockdown`, voice mute, deafen and kick
 - `/leaderboard` for levels, messages and voice time, all time or this week
 - Giveaways, polls, reminders, starboard, application forms, embed maker
-- Auto-replies, auto-delete, repeating messages
+- Auto-replies, auto-reactions, auto-delete, repeating messages
+- Short names like `$b` for ban, your own with `$alias gag timeout`, another sign with `$prefix !`
+- `$gif` and `$caption` on a picture. `$invites` needs the extra permission Manage Server
 - `/build` sets up the server: roles, channels, rules, tickets, levels, booster lounge. It never deletes anything.
 - `/addgame 🗼 Tower Rush` adds channels and a ping role for a new game
 - Tickets, levels with rank cards, welcome pictures, quote pictures, custom commands, AFK

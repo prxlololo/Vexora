@@ -5,7 +5,7 @@ const store = require('./store');
 const art = require('./art');
 const tickets = require('./tickets');
 const { who, modLog } = require('./log');
-const { Oops, INVITE, cmd, names } = require('./lib');
+const { Oops, INVITE, emojiOf, cmd, names } = require('./lib');
 const { STUDIO, BLUE, GOLD, LEVELS, ROLES, CHANNELS, FIRST_GAME, RULES } = require('./theme');
 
 const MOD = [P.KickMembers, P.ModerateMembers, P.ManageMessages, P.MuteMembers, P.DeafenMembers, P.MoveMembers];
@@ -209,7 +209,7 @@ const commands = [
       if (!built?.staff) throw new Oops('Run /build first.');
       const emoji = i.options.getString('emoji');
       const name = i.options.getString('name');
-      if (!/^\p{RGI_Emoji}$/v.test(emoji)) throw new Oops('The first part must be one normal emoji, like 🎣.');
+      if (emojiOf(i.guild, emoji) !== emoji || emoji.startsWith('<')) throw new Oops('The first part must be one normal emoji, like 🎣.');
       if (ROLES.filter((r) => r.ping).length + built.games.length >= MAX_PINGS) throw new Oops('No room for more games on the roles panel.');
       needAll(i.guild);
       await alone(i.guild, async () => {
@@ -222,4 +222,4 @@ const commands = [
   },
 ];
 
-module.exports = { title: 'Server', commands, buttons: { build: go, role: toggle }, onRole };
+module.exports = { title: 'Server', commands, buttons: { build: go, role: toggle }, onRole, pingPanel };

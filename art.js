@@ -206,4 +206,26 @@ async function rank({ name, avatar, level, place, have, need, rarity, color }) {
   return c.toBuffer('image/png');
 }
 
-module.exports = { quote, banner, welcome, rank };
+// Black text on a white bar above the picture.
+async function caption({ image, text }) {
+  const picture = await loadImage(image);
+  const W = Math.max(400, picture.width);
+  const H = Math.round(picture.height * (W / picture.width));
+  const size = Math.round(W / 14);
+  const probe = createCanvas(1, 1).getContext('2d');
+  probe.font = `${size}px ${GAME}`;
+  const lines = wrap(probe, text, W * 0.92);
+  const bar = Math.round(lines.length * size * 1.25 + size * 0.8);
+  const c = createCanvas(W, H + bar);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, W, H + bar);
+  ctx.drawImage(picture, 0, bar, W, H);
+  ctx.font = `${size}px ${GAME}`;
+  ctx.fillStyle = '#0d0f18';
+  ctx.textAlign = 'center';
+  lines.forEach((line, n) => ctx.fillText(line, W / 2, size * 1.25 * (n + 1)));
+  return c.toBuffer('image/png');
+}
+
+module.exports = { caption, quote, banner, welcome, rank };

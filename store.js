@@ -10,7 +10,7 @@ const data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {
 
 const EMPTY = {
   settings: {}, warnings: {}, locks: {}, xp: {}, afk: {}, tickets: {}, replies: {}, notes: {}, cases: [], lockdown: [], jobs: [], lastJob: 0,
-  giveaways: {}, stars: {}, autoreplies: {}, autodelete: {}, forms: {}, applied: {}, msgs: {}, voice: {}, week: { of: 0, msgs: {}, voice: {} },
+  giveaways: {}, hides: {}, aliases: {}, autoreact: [], stars: {}, autoreplies: {}, autodelete: {}, forms: {}, applied: {}, msgs: {}, voice: {}, week: { of: 0, msgs: {}, voice: {} },
 };
 function guildData(id) {
   const mine = (data[id] ??= {});

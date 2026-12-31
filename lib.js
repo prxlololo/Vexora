@@ -49,6 +49,19 @@ function needRole(i, role) {
   if (i.guild.members.me.roles.highest.comparePositionTo(role) <= 0) throw new Oops('That role is above mine. Move my role higher in Server Settings > Roles.');
 }
 
+// give: true, false, or nothing to switch
+async function changeRole(i, give) {
+  const target = memberOption(i);
+  const role = i.options.getRole('role');
+  needRole(i, role);
+  const has = target.roles.cache.has(role.id);
+  if (has === give) throw new Oops(has ? 'They already have that role.' : "They don't have that role.");
+  await target.roles[has ? 'remove' : 'add'](role, audit(i)); // the role change log picks this up
+  await i.reply(has ? `➖ Took ${role} from <@${target.id}>.` : `➕ Gave ${role} to <@${target.id}>.`);
+}
+
+const emojiOf = (guild, text) => (/^\p{RGI_Emoji}$/v.test(text) ? text : guild.emojis.cache.get(text.match(/^<a?:\w+:(\d+)>$/)?.[1])?.toString());
+
 const why = (i) => i.options.getString('reason') ?? '';
 const audit = (i, reason = why(i)) => cut(`${reason || 'No reason given'} | by ${i.user.username}`, 500);
 const because = (reason) => (reason ? `\nReason: ${reason}` : '');
@@ -72,9 +85,9 @@ const INVITE = [
   P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads, P.EmbedLinks,
   P.AttachFiles, P.ReadMessageHistory, P.MentionEveryone, P.ManageMessages, P.ManageChannels, P.ManageRoles, P.ManageNicknames,
   P.KickMembers, P.BanMembers, P.ModerateMembers, P.ViewAuditLog, P.Connect, P.Speak,
-  P.MuteMembers, P.DeafenMembers, P.MoveMembers, P.SendPolls,
+  P.MuteMembers, P.DeafenMembers, P.MoveMembers, P.SendPolls, P.AddReactions,
 ];
 
 module.exports = {
-  Oops, TEXT, POST, RISKY, INVITE, hidden, silent, names, needPerms, needRank, needRole, memberOption, why, audit, because, cmd, user, reason, channelOption, choices,
+  Oops, TEXT, POST, RISKY, INVITE, hidden, silent, names, needPerms, needRank, needRole, changeRole, emojiOf, memberOption, why, audit, because, cmd, user, reason, channelOption, choices,
 };

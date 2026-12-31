@@ -1,9 +1,11 @@
-const { EmbedBuilder, MessageFlags, PermissionFlagsBits: P } = require('discord.js');
+const {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits: P,
+} = require('discord.js');
 const store = require('./store');
 const jobs = require('./jobs');
 const { cut, who, modLog, caseEmbed } = require('./log');
-const { lockChannel } = require('./commands');
-const { Oops, TEXT, needPerms, needRank, needRole, memberOption, why, audit, because, cmd, user, reason, choices } = require('./lib');
+const { lockChannel, purge, deleted, edited } = require('./commands');
+const { Oops, TEXT, needPerms, needRank, needRole, changeRole, memberOption, why, audit, because, cmd, user, reason, channelOption, choices } = require('./lib');
 const { BLUE } = require('./theme');
 
 const time = (o) => o.setName('time').setDescription('Like 10m, 2h, 3d or 1w').setMaxLength(20).setRequired(true);
@@ -48,7 +50,112 @@ function findCase(i) {
 }
 const caseNumber = (o) => o.setName('number').setDescription('Case number').setMinValue(1).setRequired(true);
 
+const count = (o) => o.setName('count').setDescription('How many (1 to 100)').setMinValue(1).setMaxValue(100);
+const CLEAN = [P.ViewChannel, P.ManageMessages, P.ReadMessageHistory];
+const PURGES = [
+  ['purgebots', 'Delete messages from bots', 'Bots', (m) => m.author.bot],
+  ['purgeimages', 'Delete messages with pictures or files', 'Pictures and files', (m) => m.attachments.size > 0],
+].map(([name, text, target, test]) => ({
+  data: cmd(name, text, P.ManageMessages).addIntegerOption(count), member: P.ManageMessages, bot: CLEAN, run: (i) => purge(i, target, test),
+}));
+
+async function purgeAll(i, [by, channelId]) {
+  if (i.user.id !== by || i.channelId !== channelId) throw new Oops('Only the person who asked can do this.');
+  needPerms(i.channel, i.member, i.guild.members.me, [P.ManageMessages, P.ManageChannels], CLEAN);
+  await i.update({ content: '🧹 Deleting…', components: [] });
+  let gone = 0;
+  // shortcut: stops at 1000 messages, run it again for more
+  for (let round = 0; round < 10; round += 1) {
+    const recent = (await i.channel.messages.fetch({ limit: 100, cache: false })).filter((m) => !m.pinned && m.id !== i.message.id);
+    const { size } = recent.size ? await i.channel.bulkDelete(recent, true) : recent;
+    gone += size;
+    if (!size) break;
+  }
+  await i.editReply(`🧹 Deleted ${gone} message(s). Pinned messages and ones older than 14 days stay.`);
+  await modLog(i.guild, 'Purge all', { target: 'Everyone', mod: who(i.user), details: `**Deleted:** ${gone} in ${i.channel}` });
+}
+
+async function setHidden(i, hide) {
+  const channel = i.options.getChannel('channel') ?? i.channel;
+  if (!TEXT.includes(channel.type)) throw new Oops('Use this on a normal text channel.');
+  const { everyone } = i.guild.roles;
+  const { hides, settings } = store.guildData(i.guildId);
+  if (hide && !channel.permissionsFor(everyone).has(P.ViewChannel)) throw new Oops(`${channel} is hidden already.`);
+  // Opening one I did not hide could show a private staff channel to everybody.
+  if (!hide && !Object.hasOwn(hides, channel.id)) throw new Oops(`I did not hide ${channel}. Change it in the channel settings.`);
+  await i.deferReply();
+  if (hide) {
+    const before = channel.permissionOverwrites.cache.get(everyone.id)?.allow.has(P.ViewChannel) ? true : null;
+    for (const keep of [i.guild.members.me, i.guild.roles.cache.get(settings.built?.staff)]) {
+      if (keep) await channel.permissionOverwrites.edit(keep, { ViewChannel: true, SendMessages: true }, { reason: audit(i) });
+    }
+    await channel.permissionOverwrites.edit(everyone, { ViewChannel: false }, { reason: audit(i) });
+    hides[channel.id] = before;
+  } else {
+    await channel.permissionOverwrites.edit(everyone, { ViewChannel: hides[channel.id] }, { reason: audit(i) });
+    delete hides[channel.id];
+  }
+  store.save();
+  await i.editReply(`${hide ? '🙈 Hid' : '👀 Everyone can see'} ${channel}${hide ? '' : ' again'}.${because(why(i))}`);
+  await modLog(i.guild, hide ? 'Channel hidden' : 'Channel shown', { target: `${channel}`, mod: who(i.user), reason: why(i) });
+}
+const COLORS = { Gold: 0xffd45a, Orange: 0xff9f4d, Red: 0xff6f8a, Pink: 0xff9ee0, Purple: 0xc88aff, Blue: 0x62ccff, Teal: 0x4dffe6, Green: 0x6cff8e, White: 0xffffff, Gray: 0x9aa4c0 };
+
 const commands = [
+  ...PURGES,
+  {
+    data: cmd('purgeuser', "Delete one person's messages", P.ManageMessages).addUserOption(user).addIntegerOption(count),
+    member: P.ManageMessages, bot: CLEAN,
+    run(i) {
+      const from = i.options.getUser('user');
+      return purge(i, who(from), (m) => m.author.id === from.id);
+    },
+  },
+  {
+    data: cmd('purgeall', 'Empty this channel (asks first)', P.ManageChannels),
+    member: [P.ManageMessages, P.ManageChannels], bot: CLEAN,
+    run: (i) => i.reply({
+      content: `⚠️ Delete everything in ${i.channel}? Nobody can bring it back.`,
+      components: [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`purgeall:${i.user.id}:${i.channelId}`).setLabel('Delete everything').setStyle(ButtonStyle.Danger))],
+      ...hush,
+    }),
+  },
+  {
+    data: cmd('hide', 'Hide a channel from members', P.ManageChannels).addChannelOption(channelOption).addStringOption(reason),
+    member: P.ManageChannels, bot: [P.ViewChannel, P.ManageChannels, P.ManageRoles],
+    run: (i) => setHidden(i, true),
+  },
+  {
+    data: cmd('unhide', 'Show a hidden channel again', P.ManageChannels).addChannelOption(channelOption).addStringOption(reason),
+    member: P.ManageChannels, bot: [P.ViewChannel, P.ManageChannels, P.ManageRoles],
+    run: (i) => setHidden(i, false),
+  },
+  ...[['giverole', 'Give someone a role', true], ['takerole', 'Take a role from someone', false]].map(([name, text, give]) => ({
+    data: cmd(name, text, P.ManageRoles).addUserOption(user).addRoleOption((o) => o.setName('role').setDescription('Which role').setRequired(true)),
+    member: P.ManageRoles, bot: P.ManageRoles, run: (i) => changeRole(i, give),
+  })),
+  {
+    data: cmd('createrole', 'Make a new role without any permissions', P.ManageRoles)
+      .addStringOption((o) => o.setName('name').setDescription('Its name').setMaxLength(100).setRequired(true))
+      .addStringOption((o) => choices(o.setName('color').setDescription('Its color'), Object.keys(COLORS).map((c) => [c, c]))),
+    member: P.ManageRoles, bot: P.ManageRoles,
+    async run(i) {
+      const color = COLORS[i.options.getString('color')];
+      const role = await i.guild.roles.create({ name: i.options.getString('name'), permissions: [], colors: color ? { primaryColor: color } : undefined, reason: audit(i) });
+      await i.reply(`✨ Made ${role}.`);
+      await modLog(i.guild, 'Role made', { target: `${role}`, mod: who(i.user) });
+    },
+  },
+  {
+    data: cmd('clearsnipe', 'Forget the last deleted and edited message here', P.ManageMessages),
+    member: P.ManageMessages, bot: [],
+    run(i) {
+      deleted.delete(i.channelId);
+      edited.delete(i.channelId);
+      return i.reply({ content: '🧽 Cleared.', ...hush });
+    },
+  },
   {
     data: cmd('softban', 'Kick someone and delete their messages from the last day', P.BanMembers).addUserOption(user).addStringOption(reason),
     member: P.BanMembers, bot: P.BanMembers,
@@ -198,4 +305,4 @@ const commands = [
   ...VOICE,
 ];
 
-module.exports = { title: 'More moderation', commands };
+module.exports = { title: 'More moderation', commands, buttons: { purgeall: purgeAll } };

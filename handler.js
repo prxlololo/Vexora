@@ -5,24 +5,51 @@ const store = require('./store');
 const { Oops, cmd, needPerms } = require('./lib');
 const { BLUE, STUDIO } = require('./theme');
 
-const modules = ['build', 'commands', 'modplus', 'automod', 'auto', 'tickets', 'forms', 'levels', 'fun', 'extra', 'translate', 'music'].map((name) => require(`./${name}`));
+const modules = ['build', 'commands', 'modplus', 'automod', 'auto', 'tickets', 'forms', 'levels', 'fun', 'info', 'extra', 'media', 'translate', 'music'].map((name) => require(`./${name}`));
+
+// Short names, for $ only.
+const SHORT = {
+  ban: 'b', unban: 'ub', softban: 'sb', tempban: 'tb', kick: 'k', timeout: 'to mute tm', untimeout: 'uto unmute untm', warn: 'w', warnings: 'warns infractions',
+  clearwarnings: 'cw clearwarns', purge: 'c clear prune', purgeuser: 'pu', purgebots: 'pb', purgeimages: 'pi', purgeall: 'pa', unlock: 'ul', unhide: 'show',
+  slowmode: 'sm slow', giverole: 'gr addrole', takerole: 'rr removerole', createrole: 'cr newrole', nick: 'n nickname', help: 'h commands cmds',
+  pings: 'notifications', userinfo: 'ui whois user', avatar: 'av pfp icon', banner: 'bn', serverinfo: 'si server guildinfo', roleinfo: 'ri',
+  membercount: 'mc members', botinfo: 'bi about', ping: 'latency', channelinfo: 'ci channel', inrole: 'ir', firstmessage: 'fm first', snipe: 's',
+  editsnipe: 'es', clearsnipe: 'cs', afk: 'away', remind: 'rm remindme reminder', poll: 'vote', embed: 'emb', say: 'echo', quote: 'q',
+  gif: 'makegif togif', caption: 'cap', translate: 'tr', autoreact: 'ar autoreaction', setup: 'config settings', alias: 'aliases',
+  leaderboard: 'lb top', giveaway: 'gw', play: 'p', announce: 'ann',
+};
+const prefixOf = (guildId) => store.guildData(guildId).settings.prefix ?? '$';
 
 const help = {
-  data: cmd('help', 'Show all commands'),
+  data: cmd('help', 'Show all commands, or how one works')
+    .addStringOption((o) => o.setName('command').setDescription('Name of a command').setMaxLength(30)),
   member: [], bot: [],
   run(i) {
-    const own = Object.keys(store.guildData(i.guildId).replies).map((n) => `\`$${n}\``).join(' ');
-    const embed = new EmbedBuilder().setTitle(`${STUDIO} bot`).setColor(BLUE).setDescription('Every command works with `/` and with `$`.\nReply to a message with `$q` to quote it, or `$tr` to translate it. `$tr spanish` goes the other way.')
-      .addFields(modules.map((m) => ({ name: m.title, value: m.commands.map((c) => (c.menu ? c.data.name : `\`${c.data.name}\``)).join(' ') })));
-    if (own) embed.addFields({ name: 'Made here', value: own.slice(0, 1000) });
-    embed.setFooter({ text: 'Hold a message > Apps > Make a quote. Type / to see what each command needs.' });
+    const sign = prefixOf(i.guildId);
+    const { replies, aliases } = store.guildData(i.guildId);
+    const asked = i.options.getString('command')?.toLowerCase().replace(/^\W+/, '');
+    const embed = new EmbedBuilder().setColor(BLUE);
+    if (asked) {
+      const c = byName.get(asked) ?? byName.get(aliases[asked]);
+      if (!c || c.menu) throw new Oops(`I have no command called "${asked}".`);
+      const json = c.data.toJSON();
+      embed.setTitle(json.name).setDescription([
+        json.description, `\n**Use it:** ${usage(c, sign)}`, SHORT[json.name] && `**Short:** ${SHORT[json.name].split(' ').map((s) => `\`${sign}${s}\``).join(' ')}`,
+        ...json.options.map((o) => `\`${o.name}\` ${o.description}${o.choices?.length ? ` (${o.choices.map((x) => x.name).join(', ')})` : ''}`),
+      ].filter(Boolean).join('\n').slice(0, 4000));
+    } else {
+      const list = (m) => m.commands.map((c) => (c.menu ? c.data.name : `\`${c.data.name}\`${SHORT[c.data.name] ? ` (${SHORT[c.data.name].replaceAll(' ', ', ')})` : ''}`)).join(' · ');
+      embed.setTitle(`${STUDIO} bot`)
+        .setDescription(`Use \`${sign}\` or \`/\`. \`${sign}help ban\` shows how one works. Short names in brackets.\n\n${modules.map((m) => `**${m.title}**\n${list(m)}`).join('\n')}`);
+      const own = [...Object.keys(replies), ...Object.keys(aliases)].map((n) => `\`${n}\``).join(' · ');
+      if (own) embed.addFields({ name: 'Made here', value: own.slice(0, 1000) });
+    }
     return i.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
   },
 };
 const commands = [...modules.flatMap((m) => m.commands), help];
 const byName = new Map(commands.map((c) => [c.data.name, c]));
-const SHORT = { q: 'quote', tr: 'translate', lb: 'leaderboard' };
-for (const [name, full] of Object.entries(SHORT)) byName.set(name, byName.get(full));
+for (const [name, list] of Object.entries(SHORT)) for (const s of list.split(' ')) byName.set(s, byName.get(name));
 const modals = Object.assign({}, ...modules.map((m) => m.modals));
 const buttons = {
   ...Object.assign({}, ...modules.map((m) => m.buttons)),
@@ -96,14 +123,14 @@ async function read(o, word, guild) {
   return word.length <= (o.max_length ?? 4000) ? word : undefined;
 }
 
-const usage = (c) => `\`$${c.data.name}${c.data.toJSON().options.map((o) => (o.required ? ` <${o.name}>` : ` [${o.name}]`)).join('')}\``;
+const usage = (c, sign = '$') => `\`${sign}${c.data.name}${c.data.toJSON().options.map((o) => (o.required ? ` <${o.name}>` : ` [${o.name}]`)).join('')}\``;
 
 // Options in order, or by name: $setup logs:#logs role:@Member
 async function parse(command, text, message) {
   const { options } = command.data.toJSON();
   const values = {};
   let rest = text.trim();
-  const fail = (o) => new Oops(`Check the ${o.name}${o.choices?.length ? ` (${o.choices.map((c) => c.name).join(', ')})` : ''}. Use it like this: ${usage(command)}`);
+  const fail = (o) => new Oops(`Check the ${o.name}${o.choices?.length ? ` (${o.choices.map((c) => c.name).join(', ')})` : ''}. Use it like this: ${usage(command, prefixOf(message.guild.id))}`);
   for (const [whole, name, word] of rest.matchAll(/(?:^|\s)([a-z_]+):(\S+)/g)) {
     const o = options.find((x) => x.name === name);
     if (!o) continue;
@@ -123,9 +150,12 @@ async function parse(command, text, message) {
     }
     if (values[o.name] === undefined && o.required) throw fail(o);
   }
-  if (rest) throw new Oops(`I don't understand "${rest.slice(0, 50)}". Use it like this: ${usage(command)}`);
+  if (rest) throw new Oops(`I don't understand "${rest.slice(0, 50)}". Use it like this: ${usage(command, prefixOf(message.guild.id))}`);
   const { user } = values;
-  const member = user?.username ? await message.guild.members.fetch(user.id).catch(() => null) : null;
+  const member = user?.username ? await message.guild.members.fetch(user.id).catch((e) => {
+    if (e.code === 10007) return null; // not in this server
+    throw e; // anything else must not look like "not here", that would skip the role order check
+  }) : null;
   return { values, member };
 }
 
@@ -151,11 +181,14 @@ function likeSlash(message, { values, member }) {
 
 // Gives true when the message was a command.
 async function onText(message) {
-  const [, name, text] = message.content.match(/^\$\s?([a-z][\w-]*)(?:\s+([\s\S]*))?$/i) ?? [];
+  const sign = prefixOf(message.guild.id);
+  if (!message.content.startsWith(sign)) return false;
+  const [, name, text] = message.content.slice(sign.length).match(/^\s?([a-z][\w-]*)(?:\s+([\s\S]*))?$/i) ?? [];
   if (!name) return false;
-  const command = byName.get(name.toLowerCase());
+  const { replies, aliases } = store.guildData(message.guild.id);
+  const alias = Object.hasOwn(aliases, name.toLowerCase()) ? aliases[name.toLowerCase()] : null;
+  const command = byName.get(name.toLowerCase()) ?? byName.get(alias);
   if (!command || command.menu) {
-    const { replies } = store.guildData(message.guild.id);
     if (!Object.hasOwn(replies, name.toLowerCase())) return false;
     await message.channel.send(replies[name.toLowerCase()]);
     return true;
