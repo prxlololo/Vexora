@@ -209,7 +209,7 @@ const commands = [
       if (!built?.staff) throw new Oops('Run /build first.');
       const emoji = i.options.getString('emoji');
       const name = i.options.getString('name');
-      if (emojiOf(i.guild, emoji) !== emoji || emoji.startsWith('<')) throw new Oops('The first part must be one normal emoji, like 🎣.');
+      if (emojiOf(i.guild, emoji) !== emoji || emoji.startsWith('<')) throw new Oops('The first part must be one normal emoji, like 🎮.');
       if (ROLES.filter((r) => r.ping).length + built.games.length >= MAX_PINGS) throw new Oops('No room for more games on the roles panel.');
       needAll(i.guild);
       await alone(i.guild, async () => {

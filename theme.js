@@ -1,12 +1,12 @@
-// Names, colours and texts of the server. The look comes from the studio's own games: sea blue, gold, thick dark lines, rarity colours.
+// Names, colours and texts of the server. One look for the whole studio, not tied to a single game.
 const STUDIO = 'Vexora Studios';
-const BLUE = 0x3aa7ee;
+const BLUE = 0x6d7bff;
 const GOLD = 0xffd45a;
 
 // Level needed, name, colour. The rarities players know from the games.
 const LEVELS = [
   [1, 'Common', '#9aa4c0'], [5, 'Uncommon', '#6cff8e'], [10, 'Rare', '#62ccff'], [20, 'Epic', '#c88aff'],
-  [35, 'Legendary', '#ffb165'], [50, 'Mythic', '#ff6f8a'], [75, 'Secret', '#8f5aff'],
+  [35, 'Legendary', '#ffb165'], [50, 'Mythic', '#ff6f8a'], [75, 'Secret', '#ff5af1'],
 ];
 
 const ROLES = [
@@ -24,7 +24,7 @@ const ROLES = [
 
 // read: members can only read. private: staff only. booster: staff and boosters.
 const CHANNELS = [
-  { key: 'c_start', name: '⚓ START HERE', channels: [
+  { key: 'c_start', name: '🚀 START HERE', channels: [
     { key: 'welcome', name: '👋┃welcome', read: true },
     { key: 'rules', name: '📜┃rules', read: true },
     { key: 'roles', name: '🎭┃roles', read: true },
@@ -34,7 +34,7 @@ const CHANNELS = [
     { key: 'sneak', name: '👀┃sneak-peeks', read: true },
     { key: 'giveaways', name: '🎁┃giveaways', read: true },
   ] },
-  { key: 'c_chat', name: '🌊 COMMUNITY', channels: [
+  { key: 'c_chat', name: '💬 COMMUNITY', channels: [
     { key: 'chat', name: '💬┃chat' },
     { key: 'media', name: '📸┃media' },
     { key: 'questions', name: '❓┃questions' },

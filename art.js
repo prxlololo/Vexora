@@ -88,44 +88,39 @@ async function quote({ text, name, handle, avatar }) {
   return c.toBuffer('image/png');
 }
 
-function fish(ctx, x, y, s, tilt) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(tilt);
-  ctx.scale(s, s);
-  ctx.beginPath();
-  ctx.moveTo(60, 0);
-  ctx.bezierCurveTo(35, -26, -20, -24, -48, -4);
-  ctx.bezierCurveTo(-62, -22, -80, -28, -92, -26);
-  ctx.bezierCurveTo(-80, -10, -80, 10, -92, 26);
-  ctx.bezierCurveTo(-80, 28, -62, 22, -48, 4);
-  ctx.bezierCurveTo(-20, 24, 35, 26, 60, 0);
-  ctx.fill();
-  ctx.restore();
-}
-
-// The sea of the loading screen: blue gradient, light rays, fish seen through the water, bubbles.
-function sea(W, H) {
+// The studio look, the same for every game: dark violet, a soft glow, faint gamepad shapes.
+function backdrop(W, H) {
   const c = createCanvas(W, H);
   const ctx = c.getContext('2d');
-  const back = ctx.createLinearGradient(0, 0, 0, H);
-  back.addColorStop(0, '#3aa7ee');
-  back.addColorStop(1, '#1c62c9');
+  const back = ctx.createLinearGradient(0, 0, W, H);
+  back.addColorStop(0, '#171a3d');
+  back.addColorStop(1, '#4a31b8');
   ctx.fillStyle = back;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(255,255,255,.07)';
-  for (const x of [0.08, 0.3, 0.62, 0.84]) {
+  const glow = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, W * 0.45);
+  glow.addColorStop(0, 'rgba(98,150,255,.45)');
+  glow.addColorStop(1, 'rgba(98,150,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,.13)';
+  ctx.lineWidth = 9;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const shapes = {
+    ring: () => ctx.arc(0, 0, 1, 0, 7),
+    cross: () => { ctx.moveTo(-1, 0); ctx.lineTo(1, 0); ctx.moveTo(0, -1); ctx.lineTo(0, 1); },
+    gem: () => { ctx.moveTo(0, -1.1); ctx.lineTo(1.1, 0); ctx.lineTo(0, 1.1); ctx.lineTo(-1.1, 0); ctx.closePath(); },
+    box: () => ctx.roundRect(-0.9, -0.9, 1.8, 1.8, 0.35),
+  };
+  for (const [shape, x, y, r, tilt] of [['gem', 0.07, 0.3, 34, 0.2], ['cross', 0.15, 0.78, 26, 0.35], ['ring', 0.93, 0.28, 36, 0], ['box', 0.85, 0.78, 28, 0.3],
+    ['ring', 0.28, 0.14, 14, 0], ['cross', 0.73, 0.13, 15, 0.6], ['box', 0.03, 0.88, 15, 0.5], ['gem', 0.97, 0.7, 14, 0]]) {
+    ctx.save();
+    ctx.translate(W * x, H * y);
+    ctx.rotate(tilt);
+    ctx.scale(r, r);
     ctx.beginPath();
-    ctx.moveTo(W * x, 0); ctx.lineTo(W * x + 70, 0); ctx.lineTo(W * x - 60, H); ctx.lineTo(W * x - 190, H);
-    ctx.fill();
-  }
-  ctx.fillStyle = 'rgba(12,63,148,.4)';
-  fish(ctx, W * 0.1, H * 0.76, H / 170, 0.1);
-  fish(ctx, W * 0.9, H * 0.26, H / 230, -0.12);
-  fish(ctx, W * 0.8, H * 0.84, H / 330, 0.08);
-  ctx.fillStyle = 'rgba(255,255,255,.28)';
-  for (const [x, y, r] of [[0.05, 0.3, 7], [0.08, 0.17, 4], [0.94, 0.7, 8], [0.96, 0.56, 4], [0.22, 0.88, 5], [0.74, 0.12, 5]]) {
-    ctx.beginPath(); ctx.arc(W * x, H * y, r, 0, 7); ctx.fill();
+    shapes[shape]();
+    ctx.restore();
+    ctx.stroke();
   }
   return { c, ctx };
 }
@@ -151,7 +146,7 @@ function frame(ctx, W, H) {
 }
 
 function banner(title) {
-  const { c, ctx } = sea(1200, 320);
+  const { c, ctx } = backdrop(1200, 320);
   ctx.textAlign = 'center';
   let size = 110;
   do { size -= 4; ctx.font = `${size}px ${GAME}`; } while (ctx.measureText(title).width > 1000 && size > 30);
@@ -172,7 +167,7 @@ function round(ctx, image, x, y, r) {
 }
 
 async function welcome({ name, avatar, line }) {
-  const { c, ctx } = sea(1000, 420);
+  const { c, ctx } = backdrop(1000, 420);
   round(ctx, await picture(avatar), 500, 130, 84);
   ctx.textAlign = 'center';
   outlined(ctx, 'Welcome!', 500, 288, 64, '#ffd84f');
@@ -184,7 +179,7 @@ async function welcome({ name, avatar, line }) {
 }
 
 async function rank({ name, avatar, level, place, have, need, rarity, color }) {
-  const { c, ctx } = sea(1000, 300);
+  const { c, ctx } = backdrop(1000, 300);
   round(ctx, await picture(avatar), 145, 150, 88);
   ctx.font = `50px ${GAME}`;
   outlined(ctx, shorten(ctx, name, 470), 265, 108, 50);
