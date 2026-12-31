@@ -8,6 +8,9 @@ font('nunito/files/nunito-latin-400-normal.woff2', 'Text');
 font('nunito/files/nunito-latin-ext-400-normal.woff2', 'TextExt');
 font('nunito/files/nunito-latin-400-italic.woff2', 'TextItalic');
 font('noto-color-emoji/files/noto-color-emoji-emoji-400-normal.woff2', 'Emoji');
+font('nunito/files/nunito-latin-700-normal.woff2', 'Bold');
+font('nunito/files/nunito-latin-ext-700-normal.woff2', 'BoldExt');
+const BOLD = 'Bold, BoldExt, Emoji, sans-serif';
 const GAME = 'Game, Text, TextExt, Emoji, sans-serif';
 const TEXT = 'Text, TextExt, Emoji, sans-serif';
 
@@ -178,6 +181,87 @@ async function welcome({ name, avatar, line }) {
   return c.toBuffer('image/png');
 }
 
+// Lists and cards: flat dark, square pictures, thin bars.
+const [CARD, TRACK, VIOLET, SOFT] = ['#1f2027', '#4a4c58', '#a855f7', '#a3a6b3'];
+const PLACE = ['#ffd43b', '#b9bfcc', '#e08a3c'];
+
+function card(W, H) {
+  const c = createCanvas(W, H);
+  const ctx = c.getContext('2d');
+  ctx.beginPath(); ctx.roundRect(0, 0, W, H, 28); ctx.clip();
+  ctx.fillStyle = CARD;
+  ctx.fillRect(0, 0, W, H);
+  return { c, ctx };
+}
+
+function square(ctx, image, x, y, size, r) {
+  ctx.save();
+  ctx.beginPath(); ctx.roundRect(x, y, size, size, r); ctx.clip();
+  ctx.fillStyle = TRACK;
+  ctx.fillRect(x, y, size, size);
+  if (image) ctx.drawImage(image, x, y, size, size);
+  ctx.restore();
+}
+
+function bar(ctx, x, y, w, h, part, color) {
+  ctx.fillStyle = TRACK;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.fill();
+  if (part <= 0) return;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.roundRect(x, y, Math.max(h, w * Math.min(1, part)), h, h / 2); ctx.fill();
+}
+
+// Writes the pieces after each other: [text, colour].
+function line(ctx, x, y, size, pieces) {
+  ctx.font = `700 ${size}px ${BOLD}`;
+  ctx.textAlign = 'left';
+  for (const [text, color] of pieces) {
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+    x += ctx.measureText(text).width;
+  }
+}
+
+const face = (url) => picture(url).catch((e) => console.error('Profile picture:', e.message));
+
+// rows: { place, name, avatar, value, part }
+async function leaderboard(rows) {
+  const [W, ROW, PIC] = [1000, 106, 98];
+  const { c, ctx } = card(W, rows.length * ROW - (ROW - PIC));
+  const faces = await Promise.all(rows.map((r) => face(r.avatar)));
+  rows.forEach((r, n) => {
+    const y = n * ROW;
+    square(ctx, faces[n], 0, y, PIC, 8);
+    ctx.font = `700 38px ${BOLD}`;
+    const room = 850 - ctx.measureText(`#${r.place}  •    •  ${r.value}`).width;
+    line(ctx, 118, y + 56, 38, [[`#${r.place}`, PLACE[r.place - 1] ?? '#fff'], ['  •  ', SOFT], [shorten(ctx, `@${r.name}`, room), '#fff'], ['  •  ', SOFT], [r.value, '#fff']]);
+    bar(ctx, 118, y + 82, W - 142, 7, r.part, VIOLET);
+  });
+  return c.toBuffer('image/png');
+}
+
+async function rank({ name, avatar, level, place, have, need, rarity, color }) {
+  const { c, ctx } = card(1000, 260);
+  square(ctx, await face(avatar), 30, 30, 200, 24);
+  ctx.font = `700 50px ${BOLD}`;
+  line(ctx, 262, 84, 50, [[shorten(ctx, `@${name}`, 700), '#fff']]);
+  line(ctx, 262, 142, 36, [[`#${place}`, PLACE[place - 1] ?? '#fff'], ['  •  ', SOFT], [`LVL: ${level}`, '#fff'], ['  •  ', SOFT], [rarity, color]]);
+  bar(ctx, 262, 176, 706, 12, have / need, VIOLET);
+  line(ctx, 262, 226, 28, [[`${have.toLocaleString('en')} / ${need.toLocaleString('en')} XP`, SOFT]]);
+  return c.toBuffer('image/png');
+}
+
+async function levelUp({ name, avatar, level, rarity, color }) {
+  const { c, ctx } = card(1000, 200);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 10, 200);
+  square(ctx, await face(avatar), 36, 26, 148, 20);
+  ctx.font = `700 42px ${BOLD}`;
+  line(ctx, 214, 86, 42, [[shorten(ctx, `@${name}`, 740), '#fff']]);
+  line(ctx, 214, 146, 36, [['Level up!  ', SOFT], [`LVL: ${level}`, '#fff'], ['  •  ', SOFT], [rarity, color]]);
+  return c.toBuffer('image/png');
+}
+
 // Black text on a white bar above the picture.
 async function caption({ image, text }) {
   const picture = await loadImage(image);
@@ -200,4 +284,4 @@ async function caption({ image, text }) {
   return c.toBuffer('image/png');
 }
 
-module.exports = { caption, quote, banner, welcome };
+module.exports = { caption, quote, banner, welcome, rank, levelUp, leaderboard };

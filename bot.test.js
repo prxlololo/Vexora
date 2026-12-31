@@ -432,6 +432,50 @@ test('$quote on a reply makes a picture, and private channels stay private', asy
   replies = {};
 });
 
+// The leaderboard answers in two steps: thinking, then the picture.
+async function board(send) {
+  let r;
+  calls.length = 0;
+  r = await send();
+  const last = () => calls.filter((c) => c.body?.components && !c.path.includes('callback')).at(-1);
+  for (let k = 0; k < 200 && !last(); k += 1) await settle();
+  const box = last() && JSON.parse(JSON.stringify(last().body.components[0]));
+  return { answer: r.answer, body: last()?.body, box, text: JSON.stringify(box) };
+}
+
+test('XP: once a minute, level up, rank card, leaderboard with a menu', async (t) => {
+  const { levelOf } = require('./levels');
+  assert.deepEqual([levelOf(0).level, levelOf(99).level, levelOf(100).level, levelOf(255).level], [0, 0, 1, 2]);
+  pictures(t);
+  const { xp } = store.guildData(G);
+  for (const key of Object.keys(xp)) delete xp[key];
+  const NEWBIE = id(80);
+  guild.members._add(rawMember(NEWBIE));
+  xp[NEWBIE] = 95;
+  await say('hello', NEWBIE);
+  const up = () => calls.find((c) => /level 1/.test(c.body?.content));
+  for (let k = 0; k < 200 && !up(); k += 1) await settle();
+  assert.ok(up());
+  const now = xp[NEWBIE];
+  await say('again', NEWBIE);
+  assert.equal(xp[NEWBIE], now);
+
+  const r = await board(() => run('leaderboard', {}, fresh(410)));
+  assert.match(r.text, /#1 u80, LVL: 1/);
+  assert.ok(r.body.flags & 32768, 'the new kind of message');
+  const typed = await board(() => say('$lb', fresh(411)));
+  assert.match(typed.text, /LVL: 1/);
+  assert.equal(typed.body.flags, 32768);
+  const menu = r.box.components.at(-1).components[0];
+  assert.equal(menu.options.length, 5);
+  const by = fresh(412);
+  const picked = await board(() => interact({ type: 3, message: message(id(9998), 'x', { author: rawUser(BOT, true) }), data: { custom_id: menu.custom_id, component_type: 3, values: ['messages'] } }, by));
+  assert.match(picked.text, /Messages[^]*messages/);
+
+  const card = await run('rank', {}, NEWBIE);
+  assert.doesNotMatch(card.answer, /❌/);
+});
+
 test('automod removes invites, bad words and spam, but leaves staff alone', async () => {
   const { settings } = store.guildData(G);
   settings.automod = { invites: true, spam: true, mentions: true };
@@ -498,13 +542,8 @@ test('build: everything once, private stays private, tickets, pings, games', asy
 
   assert.ok(all.some((c) => c.method === 'PATCH' && c.path === `/guilds/${G}/roles`), 'roles sorted (refused here, and still everything was built)');
 
-  // a second build makes nothing new, and lets Arcane into the levels channel
-  replies = { [`GET /guilds/${G}/members/437808476106784770`]: () => rawMember('437808476106784770', [], true) };
+  // a second build makes nothing new
   await press('build', OWNER);
-  for (let k = 0; k < 200 && !calls.some((c) => /✅ Done/.test(c.body?.content)); k += 1) await settle();
-  replies = {};
-  assert.ok(calls.some((c) => c.method === 'PUT' && c.path === `/channels/${b.levels}/permissions/437808476106784770`));
-  guild.members.cache.delete('437808476106784770');
   await settle(); await settle();
   assert.equal(calls.filter((c) => c.path === `/guilds/${G}/channels`).length, 0);
 
@@ -639,12 +678,12 @@ test('music: a song becomes sound for Discord, a trick file does not', async () 
   assert.match((await run('skip')).answer, /Nothing is playing/);
 });
 
-test('XP survives: message counts are saved when the bot stops', () => {
+test('XP survives a stop of the bot', () => {
   const out = execFileSync(process.execPath, ['-e', `
-    const s = require('./store'); s.guildData('9').msgs.a = 5; s.saveSoon();
+    const s = require('./store'); s.guildData('9').xp.a = 5; s.saveSoon();
     process.kill(process.pid, 'SIGTERM'); setTimeout(() => {}, 1000);`], { cwd: __dirname, env: process.env });
   assert.equal(String(out), '');
-  assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'data.json')))['9'].msgs.a, 5);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(process.env.DATA_DIR, 'data.json')))['9'].xp.a, 5);
 });
 
 test('$q and $tr: to English, the other way, limits', async (t) => {
@@ -809,20 +848,20 @@ test('more: voice commands and voice time', async () => {
   inVoice(PEER);
   await minute(); await minute();
   assert.deepEqual(data().voice, { [LOW]: 2, [PEER]: 2 });
-  assert.match((await run('leaderboard', { type: 'voice', time: 'week' })).raw.data.embeds[0].description, /2 min/);
+  assert.match((await board(() => run('leaderboard', { type: 'voice', time: 'week' }, fresh(423)))).text, /2 min/);
   inVoice(LOW, null); inVoice(PEER, null);
 });
 
 test('more: message leaderboard, all time and this week', async (t) => {
   Object.assign(data(), { msgs: {}, week: { of: 0, msgs: {}, voice: {} } });
   await say('one', LOW); await say('two', LOW); await say('three', PEER);
-  let e = (await run('leaderboard', { type: 'messages' }, PEER)).raw.data.embeds[0];
-  assert.match(e.description, new RegExp(`🥇 <@${LOW}> \\*\\*2\\*\\* messages\\n🥈 <@${PEER}>`));
-  assert.equal(e.footer.text, 'You are #2 of 2');
-  assert.match((await say('$lb messages week')).raw.embeds[0].title, /this week/);
+  pictures(t);
+  const e = await board(() => run('leaderboard', { type: 'messages' }, fresh(420)));
+  assert.match(e.text, /#1 u\d+, 2 messages\. #2 u\d+, 1 messages/);
+  assert.match((await board(() => say('$lb messages week', fresh(421)))).text, /this week/);
   const now = Date.now();
   t.mock.method(Date, 'now', () => now + 8 * 24 * 60 * MIN);
-  assert.match((await run('leaderboard', { type: 'messages', time: 'week' })).answer, /Nobody/);
+  assert.match((await board(() => run('leaderboard', { type: 'messages', time: 'week' }, fresh(422)))).text, /Nobody/);
   assert.equal(data().msgs[LOW], 2);
 });
 

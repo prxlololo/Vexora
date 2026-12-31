@@ -19,7 +19,7 @@ async function card({ guild, user }) {
 
 const commands = [{
   data: cmd('testwelcome', 'Post the welcome message for yourself, to see if it works', P.ManageGuild),
-  member: P.ManageGuild, bot: [], heavy: true,
+  member: P.ManageGuild, bot: [],
   async run(i) {
     const id = store.guildData(i.guildId).settings.welcome;
     if (!id) throw new Oops('Welcome is off. Pick a channel: `/setup welcome:#channel`');

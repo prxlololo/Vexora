@@ -3,7 +3,7 @@ const STUDIO = 'Vexora Studios';
 const BLUE = 0x6d7bff;
 const GOLD = 0xffd45a;
 
-// Level needed, name, colour. The Arcane bot counts the levels and gives these roles.
+// Level needed, name, colour. The rarities players know from the games.
 const LEVELS = [
   [1, 'Common', '#9aa4c0'], [5, 'Uncommon', '#6cff8e'], [10, 'Rare', '#62ccff'], [20, 'Epic', '#c88aff'],
   [35, 'Legendary', '#ffb165'], [50, 'Mythic', '#ff6f8a'], [75, 'Secret', '#ff5af1'],

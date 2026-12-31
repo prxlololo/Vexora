@@ -5,7 +5,7 @@ const store = require('./store');
 const { Oops, cmd, needPerms } = require('./lib');
 const { BLUE, STUDIO } = require('./theme');
 
-const modules = ['build', 'cleanup', 'commands', 'modplus', 'automod', 'auto', 'tickets', 'forms', 'boards', 'fun', 'welcome', 'info', 'extra', 'media', 'translate', 'music'].map((name) => require(`./${name}`));
+const modules = ['build', 'cleanup', 'commands', 'modplus', 'automod', 'auto', 'tickets', 'forms', 'levels', 'fun', 'welcome', 'info', 'extra', 'media', 'translate', 'music'].map((name) => require(`./${name}`));
 
 // Short names, for $ only.
 const SHORT = {
@@ -57,6 +57,8 @@ const buttons = {
   write: (i, [name, ...args]) => i.showModal(byName.get(name).modal(args)),
 };
 
+const selects = Object.assign({}, ...modules.map((m) => m.selects));
+
 const cooling = new Set();
 function cool(userId) {
   if (cooling.has(userId)) throw new Oops('Slow down a little.');
@@ -80,6 +82,10 @@ function sayWhy(e, admin) {
 async function handle(i) {
   if (!i.inCachedGuild()) return;
   try {
+    if (i.isStringSelectMenu()) {
+      cool(i.user.id);
+      return await selects[i.customId]?.(i);
+    }
     if (i.isButton() || i.isModalSubmit()) {
       const [name, ...args] = i.customId.split(':');
       if (i.isButton()) return await buttons[name]?.(i, args);
@@ -162,7 +168,8 @@ async function parse(command, text, message) {
 // Makes a $message look like a slash command, so every command is written once.
 function likeSlash(message, { values, member }) {
   const get = (name) => values[name] ?? null;
-  const reply = ({ flags, allowedMentions, ...body }) => message.reply({ ...body, allowedMentions: { parse: [], ...allowedMentions, repliedUser: false } });
+  // no private answers here, that flag would be refused
+  const reply = ({ flags = 0, allowedMentions, ...body }) => message.reply({ ...body, flags: flags & MessageFlags.IsComponentsV2, allowedMentions: { parse: [], ...allowedMentions, repliedUser: false } });
   const answer = (body) => reply(typeof body === 'string' ? { content: body } : body);
   return {
     message, user: message.author, member: message.member, guild: message.guild, guildId: message.guild.id, client: message.client,

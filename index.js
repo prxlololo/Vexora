@@ -6,7 +6,7 @@ const {
 const store = require('./store');
 const automod = require('./automod');
 const extra = require('./extra');
-const boards = require('./boards');
+const levels = require('./levels');
 const { onRole, recover } = require('./build');
 const welcome = require('./welcome');
 const auto = require('./auto');
@@ -63,7 +63,7 @@ on(Events.MessageCreate, async (m) => {
   await extra.onMessage(m).catch((e) => console.error('AFK:', e.message));
   if (await onText(m)) return;
   await auto.onMessage(m).catch((e) => console.error('Auto-reply:', e.message));
-  boards.onMessage(m);
+  await levels.onMessage(m);
 });
 
 async function giveRole(member) {

@@ -4,14 +4,14 @@ One bot for the studio's Discord server. Every command works with `/` and with `
 
 - Moderation and logs, automod, snipe, temporary bans and roles, case numbers, staff notes, `/lockdown`, voice mute, deafen and kick
 - `/testwelcome` posts the welcome message for you, to see if it works
-- `/leaderboard` for messages and voice time, all time or this week
+- `/leaderboard` for levels, messages and voice time, all time or this week
 - Giveaways, polls, reminders, starboard, application forms, embed maker
 - Auto-replies, auto-reactions, auto-delete, repeating messages
 - Short names like `$b` for ban, your own with `$alias gag timeout`, another sign with `$prefix !`
 - `$gif` and `$caption` on a picture. `$invites` needs the extra permission Manage Server
-- `/build` sets up the server: roles, channels, rules, tickets, level roles, booster lounge. It never deletes anything.
+- `/build` sets up the server: roles, channels, rules, tickets, levels, booster lounge. It never deletes anything.
 - `/addgame 🗼 Tower Rush` adds channels and a ping role for a new game
-- Tickets, welcome pictures, quote pictures, custom commands, AFK
+- Tickets, levels with rank cards, welcome pictures, quote pictures, custom commands, AFK
 - `$q` quotes a message, `$tr` translates it to English, `$tr spanish` to another language. The text goes to the free MyMemory service (about 5000 letters a day)
 - Music from uploaded sound files (no YouTube or Spotify)
 
@@ -23,7 +23,7 @@ One bot for the studio's Discord server. Every command works with `/` and with `
 
 **2. A host with Node.js 22 or newer**
 - bot-hosting.net: runtime Node.js, upload the files of the zip, start command `npm start`, add the variable `DISCORD_TOKEN`.
-- Railway: deploy from a GitHub repo, add the variable `DISCORD_TOKEN` and a **Volume** at `/data`. Without the volume, settings, and warnings are lost on every restart.
+- Railway: deploy from a GitHub repo, add the variable `DISCORD_TOKEN` and a **Volume** at `/data`. Without the volume, settings, warnings and XP are lost on every restart.
 - The log shows "Online as ..." and an invite link.
 
 **3. In the server**
@@ -40,5 +40,3 @@ One bot for the studio's Discord server. Every command works with `/` and with `
 The bot keeps a copy of its data in the private channel `💾┃backup` and gets it back from there if the host wipes the `data` folder.
 
 If `/build` ever made doubles, `/cleanup` lists them and removes the empty newer ones after you confirm.
-
-Levels come from the Arcane bot. `/build` makes the roles for its rewards and lets it post in the levels channel.

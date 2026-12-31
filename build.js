@@ -51,9 +51,9 @@ const POSTS = {
     .setDescription('Tap a button to get a role, tap again to remove it.\nYou only get pinged for what you pick.'), { components: pingPanel(guild) }),
   tickets: () => tickets.panel(),
   levels: (guild, built) => withBanner('Levels', new EmbedBuilder().setColor(GOLD)
-    .setDescription(`Chat to level up and unlock roles.\n\n${LEVELS.map(([at]) => `<@&${built[`level${at}`]}> level **${at}**`).join('\n')}`)),
+    .setDescription(`Chat to earn XP. Boosters earn 1.5x.\n\n${LEVELS.map(([at]) => `<@&${built[`level${at}`]}> level **${at}**`).join('\n')}\n\nType \`$rank\` to see your card.`)),
   boostchat: () => withBanner('Thank you, boosters!', new EmbedBuilder().setColor(0xff9ee0)
-    .setDescription('**What you get**\n💎 This lounge, booster media and booster voice')),
+    .setDescription('**What you get**\n💎 This lounge, booster media and booster voice\n📈 1.5x XP')),
 };
 
 // Roles I hand out myself must never carry staff permissions.
@@ -158,14 +158,6 @@ async function sortRoles(guild, built, fresh) {
   await guild.roles.setPositions([...fresh.toReversed(), ...old].map((role, n) => ({ role, position: n + 1 })));
 }
 
-// The levels channel is read-only, so the Arcane bot needs its own way in. Its id is public, it is in its top.gg address.
-const ARCANE = '437808476106784770';
-async function letArcaneIn(guild, built) {
-  const arcane = await guild.members.fetch(ARCANE).catch(() => null);
-  if (arcane) await guild.channels.cache.get(built.levels)?.permissionOverwrites.edit(arcane, { ViewChannel: true, SendMessages: true, EmbedLinks: true, AttachFiles: true, ReadMessageHistory: true });
-  return !!arcane;
-}
-
 function defaults(settings) {
   const { built } = settings;
   settings.logs ??= built.logs;
@@ -236,10 +228,9 @@ async function go(i) {
       }
       if (!built.games.length) made += await addGame(guild, FIRST_GAME);
     }
-    const arcane = await letArcaneIn(guild, built).catch((e) => { console.error('Arcane:', e.message); return false; });
     defaults(settings);
     store.save();
-    await i.editReply(`✅ Done: ${fresh.length} roles and ${made} channels.\nGive yourself <@&${built.owner}> and your team <@&${built.staff}>. To add a game: \`/addgame\`${arcane ? `\nArcane can post in <#${built.levels}> now.` : ''}${sorted ? '' : '\nI could not sort the roles. Drag them into order in Server Settings > Roles.'}`);
+    await i.editReply(`✅ Done: ${fresh.length} roles and ${made} channels.\nGive yourself <@&${built.owner}> and your team <@&${built.staff}>. To add a game: \`/addgame\`${sorted ? '' : '\nI could not sort the roles. Drag them into order in Server Settings > Roles.'}`);
     await modLog(guild, 'Server built', { mod: who(i.user), reason: 'Build', details: `${fresh.length} roles, ${made} channels` });
   });
 }
