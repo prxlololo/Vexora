@@ -37,3 +37,5 @@ One bot for the studio's Discord server. Every command works with `/` and with `
 - Tests: `npm test`
 
 The bot keeps a copy of its data in the private channel `💾┃backup` and gets it back from there if the host wipes the `data` folder.
+
+If `/build` ever made doubles, `/cleanup` lists them and removes the empty newer ones after you confirm.

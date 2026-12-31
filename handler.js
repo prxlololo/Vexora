@@ -5,7 +5,7 @@ const store = require('./store');
 const { Oops, cmd, needPerms } = require('./lib');
 const { BLUE, STUDIO } = require('./theme');
 
-const modules = ['build', 'commands', 'modplus', 'automod', 'auto', 'tickets', 'forms', 'levels', 'fun', 'info', 'extra', 'media', 'translate', 'music'].map((name) => require(`./${name}`));
+const modules = ['build', 'cleanup', 'commands', 'modplus', 'automod', 'auto', 'tickets', 'forms', 'levels', 'fun', 'info', 'extra', 'media', 'translate', 'music'].map((name) => require(`./${name}`));
 
 // Short names, for $ only.
 const SHORT = {

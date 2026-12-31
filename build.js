@@ -73,10 +73,14 @@ async function makeRole(guild, built, key, options) {
   return true;
 }
 
+// Apps and Discord may write the line or the emoji a bit differently.
+const same = (a, b) => [a, b].map((x) => x.normalize().replace(/[\uFE0F┃|│︱\s-]/gu, '').toLowerCase()).reduce((x, y) => x === y);
+const isHidden = (c) => !c.permissionsFor(c.guild.id).has(P.ViewChannel);
+
 // parent: only for games, their channels all have the same names.
 function findChannel(guild, spec, type, parent) {
-  return guild.channels.cache.find((c) => c.name === spec.name && c.type === type && (!parent || c.parentId === parent)
-    && (!(spec.private || spec.booster) || !c.permissionsFor(guild.id).has(P.ViewChannel)))?.id;
+  return guild.channels.cache.find((c) => same(c.name, spec.name) && c.type === type && (!parent || c.parentId === parent)
+    && (!(spec.private || spec.booster) || isHidden(c)))?.id;
 }
 
 // Brings my own post in a channel up to date, or posts it again if it is gone.
@@ -265,4 +269,4 @@ const commands = [
   },
 ];
 
-module.exports = { title: 'Server', commands, buttons: { build: go, role: toggle }, onRole, pingPanel };
+module.exports = { title: 'Server', commands, buttons: { build: go, role: toggle }, onRole, pingPanel, same, isHidden, freshPost, needAll, alone, POSTS };

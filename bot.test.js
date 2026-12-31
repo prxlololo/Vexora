@@ -540,6 +540,33 @@ test('build: everything once, private stays private, tickets, pings, games', asy
   Object.assign(b, before);
   settings.built = b;
 
+  // doubles from an older version: the empty new ones go, the old ones and those with messages stay
+  const twin = (key, n, extra = {}) => {
+    const c = guild.channels.cache.get(b[key]);
+    return client.channels._add({ ...chan(id(n), c.type), name: c.name, parent_id: c.parentId, permission_overwrites: c.permissionOverwrites.cache.map((o) => ({ id: o.id, type: o.type, allow: o.allow.bitfield.toString(), deny: o.deny.bitfield.toString() })), ...extra }, guild);
+  };
+  const cat = twin('c_news', 9101);
+  const [x1, x2, x3] = [twin('news', 9102, { parent_id: cat.id }), twin('chat', 9103), twin('logs', 9104)];
+  const dr = guild.roles.cache.get(b.ping_news);
+  client.actions.GuildRoleCreate.handle({ guild_id: G, role: role(id(9105), 1, '0', { name: dr.name }) });
+  const members = guild.members.fetch;
+  guild.members.fetch = async () => guild.members.cache;
+  replies = { [`GET /channels/${x2.id}/messages`]: () => [message(id(9110), 'hi', { channel_id: x2.id })] };
+  b.news = x1.id;
+  assert.match((await run('cleanup', {}, MOD)).answer, /Administrator/);
+  assert.match((await press('cleanup', MOD)).answer, /administrators/);
+  const ask = await run('cleanup', {}, OWNER);
+  assert.match(ask.answer, /these 4 empty/);
+  assert.ok(!ask.calls.some((c) => c.method === 'DELETE'));
+  await press('cleanup', OWNER);
+  for (let k = 0; k < 200 && !calls.some((c) => /✅ Removed/.test(c.body?.content)); k += 1) await settle();
+  assert.deepEqual(calls.filter((c) => c.method === 'DELETE').map((c) => c.path.split('/').at(-1)).sort(), [cat.id, x1.id, x3.id, id(9105)].sort());
+  assert.equal(b.news, before.news);
+  replies = {};
+  guild.members.fetch = members;
+  for (const c of [cat, x1, x2, x3]) guild.channels.cache.delete(c.id);
+  guild.roles.cache.delete(id(9105));
+
   // pings: only roles from the panel
   assert.match((await press(`role:${b.ping_news}`, LOW)).answer, /You got/);
   assert.match((await press(`role:${b.staff}`, LOW)).answer, /gone/);
